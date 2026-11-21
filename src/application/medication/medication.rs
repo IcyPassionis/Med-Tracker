@@ -8,12 +8,14 @@ use serde::{Deserialize, Serialize};
 pub struct Medication {
     pub id: String,
     pub name: String,
+    #[serde(default)]
     pub stock: f32,
     #[serde(default = "default_pill_dose")]
     pub pill_dose: f32,
     #[serde(default)]
     pub dose_type: DoseType,
     pub created_at: DateTime<Utc>,
+    #[serde(default)]
     pub schedules: Vec<Schedule>,
     #[serde(default)]
     pub is_archived: bool,

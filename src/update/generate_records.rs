@@ -78,13 +78,17 @@ fn generate_weekday_records(
     let mut date = start_date;
     while date <= end_date {
         let day_matches = match &schedule.week_day {
-            Some(days) => days.is_empty() || days.contains(&date.weekday()),
+            // An empty weekday list means no days at all; only `None` means every day.
+            Some(days) => !days.is_empty() && days.contains(&date.weekday()),
             None => true,
         };
         if day_matches {
-            let record = create_record(medication, schedule, date);
-            if !record_exists(existing_records, &record) {
-                records.push(record);
+            // `create_record` returns `None` for unusable schedule data (invalid time,
+            // or a local time that does not exist on this date) and already warned.
+            if let Some(record) = create_record(medication, schedule, date) {
+                if !record_exists(existing_records, &record) {
+                    records.push(record);
+                }
             }
         }
         date = date
@@ -104,6 +108,16 @@ fn generate_interval_records(
 ) -> Vec<Record> {
     let period_type = schedule.period_type.as_ref().unwrap();
     let interval = schedule.period_time;
+    // A zero interval would never advance the date and would spin forever while
+    // allocating records, freezing the app. Skip this schedule; the persistence
+    // layer is responsible for sanitizing the stored value.
+    if interval == 0 {
+        eprintln!(
+            "Skipping interval record generation for medication {} schedule {}: period_time is 0 (period type {})",
+            medication.id, schedule.id, period_type
+        );
+        return Vec::new();
+    }
     println!("Entered Generate interval records");
     println!("Start-Date: {start_date} End-Date: {end_date}");
     let anchor_date =
@@ -114,9 +128,10 @@ fn generate_interval_records(
         date = advance_by_period(date, period_type, interval);
     }
     if date <= end_date {
-        let record = create_record(medication, schedule, date);
-        if !record_exists(existing_records, &record) {
-            records.push(record);
+        if let Some(record) = create_record(medication, schedule, date) {
+            if !record_exists(existing_records, &record) {
+                records.push(record);
+            }
         }
     }
     loop {
@@ -124,9 +139,10 @@ fn generate_interval_records(
         if date > end_date {
             break;
         }
-        let record = create_record(medication, schedule, date);
-        if !record_exists(existing_records, &record) {
-            records.push(record);
+        if let Some(record) = create_record(medication, schedule, date) {
+            if !record_exists(existing_records, &record) {
+                records.push(record);
+            }
         }
     }
 
@@ -173,14 +189,29 @@ fn record_exists(existing_records: &[Record], new_record: &Record) -> bool {
     })
 }
 
-fn create_record(medication: &Medication, schedule: &Schedule, date: NaiveDate) -> Record {
-    let naive_time = NaiveTime::from_hms_opt(schedule.time[0] as u32, schedule.time[1] as u32, 0)
-        .expect("Invalid schedule time");
+fn create_record(medication: &Medication, schedule: &Schedule, date: NaiveDate) -> Option<Record> {
+    let (hour, minute) = (schedule.time[0], schedule.time[1]);
+    let Some(naive_time) = NaiveTime::from_hms_opt(hour as u32, minute as u32, 0) else {
+        eprintln!(
+            "Skipping record generation for medication {} schedule {} on {date}: invalid schedule time {hour:02}:{minute:02}",
+            medication.id, schedule.id
+        );
+        return None;
+    };
     let naive_datetime = date.and_time(naive_time);
-    let local_datetime = Local
-        .from_local_datetime(&naive_datetime)
-        .single()
-        .expect("Ambiguous or invalid local datetime");
+    // `earliest()` picks the first instant for ambiguous (fall-back) local times and
+    // returns `None` for times that do not exist (spring-forward gap).
+    let Some(local_datetime) = Local.from_local_datetime(&naive_datetime).earliest() else {
+        eprintln!(
+            "Skipping record generation for medication {} schedule {} on {date}: local time {naive_time} does not exist",
+            medication.id, schedule.id
+        );
+        return None;
+    };
     let utc_datetime = local_datetime.to_utc();
-    Record::new(medication.id.clone(), schedule.id.clone(), utc_datetime)
+    Some(Record::new(
+        medication.id.clone(),
+        schedule.id.clone(),
+        utc_datetime,
+    ))
 }

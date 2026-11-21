@@ -74,7 +74,15 @@ fn main() {
 
     crate::tray::x11_native::shutdown();
     instance::release();
-    result.expect("a");
+    // Graphics-context setup can fail on VMs, broken GL drivers, or after a GPU
+    // reset. Report it instead of panicking with a context-free message.
+    match result {
+        Ok(()) => {}
+        Err(error) => {
+            eprintln!("Med-Tracker failed to start or run: {error:?}");
+            std::process::exit(1);
+        }
+    }
 }
 
 fn new() -> (App, Task<Message>) {
@@ -245,6 +253,9 @@ fn handle_tray_event(
         }
         TrayEvent::Activate | TrayEvent::Show => show_main_window(state),
         TrayEvent::Exit => {
+            // Last-chance save: iced::exit() does not emit a close request,
+            // so persist before quitting from the tray menu.
+            save(state);
             if backend == TrayBackend::NativeX11 {
                 crate::tray::x11_native::shutdown();
             } else {
@@ -373,6 +384,9 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::CloseRequested(id) => {
+            // Closing the window is the last chance to persist tracker state that
+            // no message-specific flow saved (settings are saved on every change).
+            save(state);
             if state.settings.is_minimize_to_tray && state.tray_ready {
                 state.window_id = None;
                 iced::window::close(id)
@@ -598,7 +612,12 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
         Message::Medications(msg) => {
             use crate::ui::panel::medicationadd::Message as AddMsg;
             use crate::ui::panel::medications::editpanel::Message as EditMsg;
+            use crate::ui::panel::medications::refillpanel::Message as RefillMsg;
             use medications::medicationsmain::Message as MedMsg;
+            // The refill panel reports the refilled medication id, but the shared
+            // medications panel drops that return value, so a successful confirm
+            // is recognized here by its message. A rejected (invalid) confirm
+            // writes unchanged data, which is harmless.
             let always_save = matches!(
                 msg,
                 MedMsg::ConfirmDelete
@@ -606,6 +625,7 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
                     | MedMsg::ConfirmUnarchive
                     | MedMsg::Edit(EditMsg::SaveSchedule)
                     | MedMsg::Edit(EditMsg::DeleteSchedule(_))
+                    | MedMsg::Refill(RefillMsg::Confirm)
                     | MedMsg::AddPanel(
                         AddMsg::AddMedication
                             | AddMsg::SaveSchedule

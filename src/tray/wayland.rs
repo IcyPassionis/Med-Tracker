@@ -106,10 +106,10 @@ impl Drop for ShutdownOnDrop {
 
 /// Requests the current SNI tray icon to shut down and remove itself.
 pub fn request_status_notifier_shutdown() {
-    if let Ok(tx) = SHUTDOWN_TX.lock() {
-        if let Some(tx) = tx.as_ref() {
-            let _ = tx.send(true);
-        }
+    // A poisoned lock must still retire the SNI icon instead of leaving it behind.
+    let tx = SHUTDOWN_TX.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(tx) = tx.as_ref() {
+        let _ = tx.send(true);
     }
 }
 
@@ -121,7 +121,7 @@ fn status_notifier_stream(generation: &u64) -> BoxStream<'static, Message> {
         let mut task_shutdown_rx = shutdown_rx.clone();
         let _shutdown_guard = ShutdownOnDrop(shutdown_tx.clone());
         {
-            let mut guard = SHUTDOWN_TX.lock().expect("shutdown tx lock");
+            let mut guard = SHUTDOWN_TX.lock().unwrap_or_else(|e| e.into_inner());
             *guard = Some(shutdown_tx.clone());
         }
 

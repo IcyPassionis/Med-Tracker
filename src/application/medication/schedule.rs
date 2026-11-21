@@ -4,11 +4,15 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
 pub struct Schedule {
-    pub id: String,                      // Unique uuid of schedule
-    pub time: [u8; 2],                   // Hour, Minute
-    pub week_day: Option<Vec<Weekday>>,  // Available weekdays
+    pub id: String,    // Unique uuid of schedule
+    pub time: [u8; 2], // Hour, Minute
+    #[serde(default)]
+    pub week_day: Option<Vec<Weekday>>, // Available weekdays
+    #[serde(default)]
     pub period_type: Option<PeriodType>, // Period type of medication
+    #[serde(default)]
     pub period_time: u8,
+    #[serde(default)]
     pub dose: f32,
 }
 impl Schedule {

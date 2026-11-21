@@ -230,13 +230,30 @@ impl TakenPanel {
         }
         let hour = hour as u32;
         let minute = minute as u32;
-        let id = self.record_id.take()?;
-        let taken_at = chrono::Local::now()
-            .date_naive()
+        let id = self.record_id.clone()?;
+        let Some(local_date) = tracker
+            .records
+            .iter()
+            .find(|record| record.id == id)
+            .map(|record| record.time.with_timezone(&chrono::Local).date_naive())
+        else {
+            // The record vanished (e.g. deleted elsewhere); close instead of dead-ending.
+            self.record_id = None;
+            self.section = Section::Choice;
+            self.warning = None;
+            self.clear_inputs();
+            return None;
+        };
+        let Some(taken_at) = local_date
             .and_hms_opt(hour, minute, 0)
-            .and_then(|dt| chrono::Local.from_local_datetime(&dt).single())
+            .and_then(|dt| chrono::Local.from_local_datetime(&dt).earliest())
             .map(|dt| dt.with_timezone(&Utc))
-            .unwrap_or_else(Utc::now);
+        else {
+            self.warning =
+                Some("That time does not exist on this date (daylight saving change).".into());
+            return None;
+        };
+        self.record_id = None;
         tracker.mark_as_taken_at(&id, taken_at);
         self.section = Section::Choice;
         self.clear_inputs();

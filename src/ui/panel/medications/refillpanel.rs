@@ -106,22 +106,23 @@ impl RefillPanel {
                 None
             }
             Message::PillsChange(v) => {
-                self.pills_input = v;
                 self.warning = None;
+                if v.is_empty() || v.chars().all(|c| c.is_ascii_digit() || c == '.') {
+                    let dots = v.chars().filter(|c| *c == '.').count();
+                    if dots <= 1 {
+                        self.pills_input = v;
+                    }
+                }
                 None
             }
             Message::Confirm => {
-                let pills: f32 = match self.pills_input.trim().parse() {
-                    Ok(v) => v,
-                    Err(_) => {
-                        self.warning = Some("Enter a valid number.".into());
+                let pills: f32 = match self.pills_input.trim().parse::<f32>() {
+                    Ok(v) if v.is_finite() && v > 0.0 => v,
+                    _ => {
+                        self.warning = Some("Enter a valid number of pills.".into());
                         return None;
                     }
                 };
-                if pills <= 0.0 {
-                    self.warning = Some("Must be greater than zero.".into());
-                    return None;
-                }
                 let id = self.medication_id.take()?;
                 tracker.refill_stock(&id, pills);
                 self.close();

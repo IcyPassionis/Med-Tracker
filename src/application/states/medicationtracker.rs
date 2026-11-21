@@ -109,9 +109,12 @@ impl MedicationTracker {
             return;
         }
         let pills_deducted = schedule.dose / pill_dose;
+        // Only the pills actually removed from stock may be recorded; otherwise
+        // un-taking would restore more than was deducted and create stock.
+        let deducted = pills_deducted.min(self.medications[medication].stock.max(0.0));
         self.medications[medication].stock =
-            (self.medications[medication].stock - pills_deducted).max(0.0);
-        self.records[record].pills_deducted = pills_deducted;
+            (self.medications[medication].stock - deducted).max(0.0);
+        self.records[record].pills_deducted = deducted;
     }
 
     fn restore_stock(&mut self, record_id: &str) {
@@ -196,10 +199,18 @@ impl MedicationTracker {
         }
     }
     pub fn mark_as_missed(&mut self, record_id: &str) {
+        let Some(record) = self.records.iter().find(|r| r.id == record_id) else {
+            return;
+        };
+        if record.is_one_time() || matches!(record.occurrence_status, OccurrenceStatus::Missed) {
+            return;
+        }
+        // A taken record already deducted its pills; restore them so a later
+        // mark_as_taken does not deduct the same dose twice.
+        if matches!(record.occurrence_status, OccurrenceStatus::Taken { .. }) {
+            self.restore_stock(record_id);
+        }
         if let Some(record) = self.records.iter_mut().find(|r| r.id == record_id) {
-            if record.is_one_time() {
-                return;
-            }
             record.occurrence_status = OccurrenceStatus::Missed;
             record.is_muted = false;
         }
@@ -222,6 +233,11 @@ impl MedicationTracker {
     }
 
     pub fn refill_stock(&mut self, medication_id: &str, pills: f32) {
+        // NaN/inf would poison stock permanently: NaN comparisons are false, so
+        // later guards pass, and serde_json cannot serialize it.
+        if !pills.is_finite() || pills <= 0.0 {
+            return;
+        }
         if let Some(med) = self.medications.iter_mut().find(|m| m.id == medication_id) {
             med.stock += pills;
         }

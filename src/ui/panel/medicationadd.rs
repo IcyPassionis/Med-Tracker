@@ -35,6 +35,7 @@ pub struct MedicationAddPanel {
     pub section: Section,
     medication_name: String,
     medication_name_error: Option<String>,
+    medication_error: Option<String>,
     medication_stock: String,
     medication_pill_dose: String,
     medication_dose_type: DoseType,
@@ -82,6 +83,7 @@ impl MedicationAddPanel {
             section: Section::Hidden,
             medication_name: String::new(),
             medication_name_error: None,
+            medication_error: None,
             medication_stock: String::new(),
             medication_pill_dose: String::new(),
             medication_dose_type: DoseType::Mg,
@@ -160,6 +162,7 @@ impl MedicationAddPanel {
                 self.medication_name = v;
             }
             Message::MedicationStockChange(v) => {
+                self.medication_error = None;
                 if v.is_empty() || v.chars().all(|c| c.is_ascii_digit() || c == '.') {
                     let dots = v.chars().filter(|c| *c == '.').count();
                     if dots <= 1 && !v.starts_with('-') {
@@ -168,6 +171,7 @@ impl MedicationAddPanel {
                 }
             }
             Message::MedicationPillDoseChange(v) => {
+                self.medication_error = None;
                 if v.is_empty() || v.chars().all(|c| c.is_ascii_digit() || c == '.') {
                     let dots = v.chars().filter(|c| *c == '.').count();
                     if dots <= 1 {
@@ -182,12 +186,31 @@ impl MedicationAddPanel {
                     self.medication_name_error = Some("Medication name cannot be empty.".into());
                     return;
                 }
-                let stock: f32 = self.medication_stock.parse().unwrap_or(0.0);
-                let pill_dose: f32 = self
-                    .medication_pill_dose
-                    .parse()
-                    .unwrap_or(1.0_f32)
-                    .max(0.0);
+                let stock: f32 = if self.medication_stock.trim().is_empty() {
+                    0.0
+                } else {
+                    match self.medication_stock.trim().parse::<f32>() {
+                        Ok(stock) if stock.is_finite() && stock >= 0.0 => stock,
+                        _ => {
+                            self.medication_error =
+                                Some("Stock must be zero or a positive number.".into());
+                            return;
+                        }
+                    }
+                };
+                let pill_dose_input = self.medication_pill_dose.trim();
+                let pill_dose: f32 = if pill_dose_input.is_empty() {
+                    1.0
+                } else {
+                    match pill_dose_input.parse::<f32>() {
+                        Ok(pill_dose) if pill_dose.is_finite() && pill_dose > 0.0 => pill_dose,
+                        _ => {
+                            self.medication_error =
+                                Some("Pill dose must be greater than zero.".into());
+                            return;
+                        }
+                    }
+                };
                 let mut medication = Medication::new(name, stock);
                 medication.pill_dose = pill_dose;
                 medication.dose_type = self.medication_dose_type;
@@ -195,6 +218,7 @@ impl MedicationAddPanel {
                 state.medications.push(medication);
                 self.medication_name = String::new();
                 self.medication_name_error = None;
+                self.medication_error = None;
                 self.medication_stock = String::new();
                 self.medication_pill_dose = String::new();
                 self.medication_dose_type = DoseType::Mg;
@@ -231,9 +255,13 @@ impl MedicationAddPanel {
                 self.reset_schedule_fields();
                 self.section = Section::ScheduleList;
             }
-            Message::ScheduleModeChange(mode) => self.schedule_mode = mode,
+            Message::ScheduleModeChange(mode) => {
+                self.schedule_error = None;
+                self.schedule_mode = mode;
+            }
             Message::SchedulePeriodTypeChange(pt) => self.schedule_period_type = pt,
             Message::ToggleWeekday(day) => {
+                self.schedule_error = None;
                 if let Some(pos) = self.selected_weekdays.iter().position(|d| *d == day) {
                     self.selected_weekdays.remove(pos);
                 } else {
@@ -241,16 +269,19 @@ impl MedicationAddPanel {
                 }
             }
             Message::ScheduleHourChange(v) => {
+                self.schedule_error = None;
                 if v.is_empty() || v.chars().all(|c| c.is_ascii_digit()) {
                     self.schedule_hour = v;
                 }
             }
             Message::ScheduleMinuteChange(v) => {
+                self.schedule_error = None;
                 if v.is_empty() || v.chars().all(|c| c.is_ascii_digit()) {
                     self.schedule_minute = v;
                 }
             }
             Message::SchedulePeriodTimeChange(v) => {
+                self.schedule_error = None;
                 if v.is_empty() || v.chars().all(|c| c.is_ascii_digit()) {
                     self.schedule_period_time = v;
                 }
@@ -273,23 +304,57 @@ impl MedicationAddPanel {
                 remove_future_records_for_schedule(state, &id);
             }
             Message::SaveSchedule => {
-                let hour: u8 = self.schedule_hour.parse().unwrap_or(0);
-                let minute: u8 = self.schedule_minute.parse().unwrap_or(0);
-                let period_time: u8 = self.schedule_period_time.parse().unwrap_or(1);
+                let hour: u8 = if self.schedule_hour.is_empty() {
+                    self.schedule_error = Some("Hour is required.".into());
+                    return;
+                } else {
+                    match self.schedule_hour.parse::<u8>() {
+                        Ok(hour) if hour <= 23 => hour,
+                        _ => {
+                            self.schedule_error = Some("Hour must be between 0 and 23.".into());
+                            return;
+                        }
+                    }
+                };
+                let minute: u8 = if self.schedule_minute.is_empty() {
+                    self.schedule_error = Some("Minute is required.".into());
+                    return;
+                } else {
+                    match self.schedule_minute.parse::<u8>() {
+                        Ok(minute) if minute <= 59 => minute,
+                        _ => {
+                            self.schedule_error = Some("Minute must be between 0 and 59.".into());
+                            return;
+                        }
+                    }
+                };
                 let dose: f32 = self.schedule_dose.parse().unwrap_or(0.0);
-                if dose <= 0.0 {
+                if !dose.is_finite() || dose <= 0.0 {
                     self.schedule_error = Some("Dose must be greater than zero.".into());
                     return;
                 }
-                let (period_type, week_day) = match self.schedule_mode {
-                    ScheduleMode::Interval => (Some(self.schedule_period_type), None),
-                    ScheduleMode::Weekdays => {
-                        let days = if self.selected_weekdays.is_empty() {
-                            None
+                let (period_type, period_time, week_day) = match self.schedule_mode {
+                    ScheduleMode::Interval => {
+                        let period_time: u8 = if self.schedule_period_time.is_empty() {
+                            1
                         } else {
-                            Some(self.selected_weekdays.clone())
+                            match self.schedule_period_time.parse::<u8>() {
+                                Ok(period_time) if period_time > 0 => period_time,
+                                _ => {
+                                    self.schedule_error =
+                                        Some("Repeat interval must be at least 1.".into());
+                                    return;
+                                }
+                            }
                         };
-                        (None, days)
+                        (Some(self.schedule_period_type), period_time, None)
+                    }
+                    ScheduleMode::Weekdays => {
+                        if self.selected_weekdays.is_empty() {
+                            self.schedule_error = Some("Select at least one weekday.".into());
+                            return;
+                        }
+                        (None, 1, Some(self.selected_weekdays.clone()))
                     }
                 };
                 if let Some(edit_id) = &self.editing_schedule_id {
@@ -323,6 +388,7 @@ impl MedicationAddPanel {
     fn reset_all(&mut self) {
         self.medication_name = String::new();
         self.medication_name_error = None;
+        self.medication_error = None;
         self.medication_stock = String::new();
         self.medication_pill_dose = String::new();
         self.medication_dose_type = DoseType::Mg;
@@ -411,12 +477,21 @@ impl MedicationAddPanel {
         .spacing(8)
         .width(FillPortion(1));
 
-        let form = column![
+        let mut form = column![
             name_field,
             row![stock_field, unit_field].spacing(20),
             pill_dose_field,
         ]
         .spacing(20);
+        if let Some(error) = &self.medication_error {
+            form = form.push(
+                text(error.clone())
+                    .size(text_px(13.0))
+                    .style(|theme: &Theme| iced::widget::text::Style {
+                        color: Some(theme.extended_palette().danger.base.color),
+                    }),
+            );
+        }
 
         let add_btn = container(
             button(text("Add").size(text_px(16.0)))

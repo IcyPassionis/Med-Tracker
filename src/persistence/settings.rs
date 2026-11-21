@@ -67,7 +67,8 @@ impl PersistedSettings {
             sound_enabled: self.sound_enabled,
             sound_volume,
             alarm_sound_path: self.alarm_sound_path,
-            alarm_time_minutes: self.alarm_time_minutes,
+            // A full day is the useful upper bound; 0 still means "never expires".
+            alarm_time_minutes: self.alarm_time_minutes.clamp(0, 1440),
             is_auto_startup: self.is_auto_startup,
             is_minimize_to_tray: self.is_minimize_to_tray,
             is_24_hour_format: self.is_24_hour_format,
@@ -190,6 +191,16 @@ mod tests {
 
         assert_eq!(low.font_size, MIN_FONT_SIZE);
         assert_eq!(high.font_size, MAX_FONT_SIZE);
+    }
+
+    #[test]
+    fn alarm_time_minutes_is_clamped_when_loaded() {
+        let restored =
+            serde_json::from_str::<PersistedSettings>(r#"{"alarm_time_minutes":999999}"#)
+                .unwrap()
+                .into_runtime();
+
+        assert_eq!(restored.alarm_time_minutes, 1440);
     }
 
     #[test]

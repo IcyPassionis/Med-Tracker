@@ -21,7 +21,7 @@ pub fn play_alarm(sound_path: &str, volume: f32) {
     }
     let volume = volume.clamp(0.0, 1.0);
     let (tx, rx) = std::sync::mpsc::channel();
-    *STOP_SENDER.lock().unwrap() = Some(tx);
+    *STOP_SENDER.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
     std::thread::spawn(move || {
         let Ok((_stream, stream_handle)) = rodio::OutputStream::try_default() else {
             eprintln!("Failed to open audio output");
@@ -54,10 +54,10 @@ pub fn play_alarm(sound_path: &str, volume: f32) {
 }
 
 pub fn stop_alarm() {
-    if let Ok(mut guard) = STOP_SENDER.lock() {
-        if let Some(tx) = guard.take() {
-            let _ = tx.send(());
-        }
+    // A poisoned lock must still stop the alarm instead of panicking inside update().
+    let mut guard = STOP_SENDER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(tx) = guard.take() {
+        let _ = tx.send(());
     }
 }
 

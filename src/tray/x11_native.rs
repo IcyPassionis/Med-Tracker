@@ -62,7 +62,7 @@ fn controller() -> &'static Controller {
 /// Starts the single GTK owner thread once, or updates its desired visibility.
 pub fn set_enabled(enabled: bool, generation: u64) {
     let controller = controller();
-    let mut desired = controller.desired.lock().expect("tray state lock");
+    let mut desired = controller.desired.lock().unwrap_or_else(|e| e.into_inner());
     desired.enabled = enabled;
     desired.generation = generation;
     if enabled && !desired.started && desired.failure.is_some() {
@@ -99,7 +99,7 @@ pub fn set_enabled(enabled: bool, generation: u64) {
 
 pub fn shutdown() {
     let controller = controller();
-    let mut desired = controller.desired.lock().expect("tray state lock");
+    let mut desired = controller.desired.lock().unwrap_or_else(|e| e.into_inner());
     desired.enabled = false;
     desired.generation = desired.generation.wrapping_add(1);
     desired.shutdown_requested = true;
@@ -119,7 +119,7 @@ fn native_stream(generation: &u64) -> BoxStream<'static, Message> {
     let generation = *generation;
     let controller = controller();
     let mut events = controller.events.subscribe();
-    let desired = controller.desired.lock().expect("tray state lock");
+    let desired = controller.desired.lock().unwrap_or_else(|e| e.into_inner());
     let initial_failure = if desired.generation == generation {
         desired.failure.clone()
     } else {
@@ -204,15 +204,15 @@ fn native_stream(generation: &u64) -> BoxStream<'static, Message> {
 
 fn run_gtk_thread(controller: &'static Controller) {
     let Some((rgba, width, height)) = tray_pixels() else {
-        if let Ok(mut desired) = controller.desired.lock() {
-            desired.started = false;
-            let generation = desired.generation;
-            let error = "Could not load icons/med-tracker-tray.png".to_string();
-            desired.failure = Some(error.clone());
-            let _ = controller
-                .events
-                .send(NativeEvent::Failed(generation, error));
-        }
+        let mut desired = controller.desired.lock().unwrap_or_else(|e| e.into_inner());
+        desired.started = false;
+        desired.shutdown_requested = false;
+        let generation = desired.generation;
+        let error = "Could not load icons/med-tracker-tray.png".to_string();
+        desired.failure = Some(error.clone());
+        let _ = controller
+            .events
+            .send(NativeEvent::Failed(generation, error));
         return;
     };
 
@@ -237,9 +237,13 @@ fn run_gtk_thread(controller: &'static Controller) {
     unsafe {
         drop(Box::from_raw(context));
     }
-    if let Ok(mut desired) = controller.desired.lock() {
-        desired.initialized = false;
-    }
+    // The GTK owner thread is gone, so clear its flags: a later enable must be
+    // able to spawn a new thread (otherwise a failed init disables the tray for
+    // the rest of the session) and a fresh start must not inherit a shutdown.
+    let mut desired = controller.desired.lock().unwrap_or_else(|e| e.into_inner());
+    desired.initialized = false;
+    desired.started = false;
+    desired.shutdown_requested = false;
 }
 
 fn tray_pixels() -> Option<(Vec<u8>, u32, u32)> {
@@ -258,7 +262,7 @@ unsafe extern "C" fn native_event_callback(
         let controller = context.controller;
         match event {
             EVENT_INITIALIZED => {
-                let mut desired = controller.desired.lock().expect("tray state lock");
+                let mut desired = controller.desired.lock().unwrap_or_else(|e| e.into_inner());
                 desired.initialized = true;
                 #[cfg(target_os = "linux")]
                 unsafe {

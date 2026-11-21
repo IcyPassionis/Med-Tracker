@@ -113,7 +113,6 @@ impl TimeUI {
         let task = match message {
             Message::SelectDay(date) => {
                 self.selected_date = date;
-                println!("Current TimeUI Selected Date: {}", self.selected_date);
                 Task::none()
             }
             Message::MedicationAdd(msg) => {
@@ -258,13 +257,24 @@ impl TimeUI {
             let hour_minute = format!("{:02}:{:02}", hour, minute);
             let schedule_label = text(hour_minute).size(text_px(32.0)).width(Fill);
             let record_ids: Vec<String> = records.iter().map(|record| record.id.clone()).collect();
+            let reschedule_ids: Vec<String> = records
+                .iter()
+                .filter(|record| {
+                    !matches!(record.occurrence_status, OccurrenceStatus::Taken { .. })
+                })
+                .map(|record| record.id.clone())
+                .collect();
             let all_muted = records.iter().all(|record| record.is_muted);
             let reschedule_button = button(button_with_icon!("icons/clock.png", 32, 10))
                 .style(style::time::button::record_action_button)
-                .padding(10)
-                .on_press(Message::Reschedule(
-                    super::reschedulepanel::Message::OpenMany(record_ids.clone()),
-                ));
+                .padding(10);
+            let reschedule_button = if reschedule_ids.is_empty() {
+                reschedule_button
+            } else {
+                reschedule_button.on_press(Message::Reschedule(
+                    super::reschedulepanel::Message::OpenMany(reschedule_ids),
+                ))
+            };
             let sound_button = button(button_with_icon!(mute_icon(all_muted), 32, 10))
                 .style(style::time::button::record_action_button)
                 .padding(10)
@@ -344,6 +354,17 @@ impl TimeUI {
                         .on_press(Message::MarkSkipped(record.id.clone()))
                         .into()
                 };
+                let reschedule_button = button(button_with_icon!("icons/clock.png", 32, 10))
+                    .style(style::time::button::record_action_button)
+                    .padding(10);
+                let reschedule_button =
+                    if matches!(record.occurrence_status, OccurrenceStatus::Taken { .. }) {
+                        reschedule_button
+                    } else {
+                        reschedule_button.on_press(Message::Reschedule(
+                            super::reschedulepanel::Message::Open(record.id.clone()),
+                        ))
+                    };
                 let action_buttons = row![
                     button(button_with_icon!("icons/check.png", 32, 10))
                         .style(style::time::button::record_action_button)
@@ -356,12 +377,7 @@ impl TimeUI {
                             }
                         ),
                     second_action,
-                    button(button_with_icon!("icons/clock.png", 32, 10))
-                        .style(style::time::button::record_action_button)
-                        .padding(10)
-                        .on_press(Message::Reschedule(super::reschedulepanel::Message::Open(
-                            record.id.clone()
-                        ))),
+                    reschedule_button,
                 ]
                 .spacing(30)
                 .align_y(alignment::Vertical::Center);

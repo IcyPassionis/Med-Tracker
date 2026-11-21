@@ -190,19 +190,27 @@ impl ReschedulePanel {
         }
         let hour = hour as u32;
         let minute = minute as u32;
+        let mut updates: Vec<(String, DateTime<Utc>)> = Vec::new();
+        for id in &self.record_ids {
+            let Some(record) = tracker.records.iter().find(|r| &r.id == id) else {
+                continue;
+            };
+            let local = record.time.with_timezone(&chrono::Local);
+            let Some(new_time) = local
+                .date_naive()
+                .and_hms_opt(hour, minute, 0)
+                .and_then(|dt| chrono::Local.from_local_datetime(&dt).earliest())
+                .map(|dt| dt.with_timezone(&Utc))
+            else {
+                self.warning =
+                    Some("That time does not exist on this date (daylight saving change).".into());
+                return None;
+            };
+            updates.push((id.clone(), new_time));
+        }
         let ids = std::mem::take(&mut self.record_ids);
-        for id in &ids {
-            if let Some(record) = tracker.records.iter().find(|r| r.id == *id) {
-                let local = record.time.with_timezone(&chrono::Local);
-                let new_time = local
-                    .date_naive()
-                    .and_hms_opt(hour, minute, 0)
-                    .and_then(|dt| chrono::Local.from_local_datetime(&dt).single())
-                    .map(|dt| dt.with_timezone(&Utc));
-                if let Some(new_time) = new_time {
-                    tracker.reschedule_record(id, new_time);
-                }
-            }
+        for (id, new_time) in updates {
+            tracker.reschedule_record(&id, new_time);
         }
         self.clear_inputs();
         Some(ids)

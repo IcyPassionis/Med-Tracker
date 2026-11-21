@@ -197,7 +197,7 @@ impl MedicationEditPanel {
             Message::DoseTypeChange(v) => self.dose_type = v,
             Message::SaveMedicationEdit => {
                 let name = self.name_input.trim();
-                if name.len() < 3 {
+                if name.chars().count() < 3 {
                     self.name_error = Some("Name must be at least 3 characters.".into());
                     return;
                 }
@@ -207,8 +207,8 @@ impl MedicationEditPanel {
                         self.stock_error = Some("Enter a valid number.".into());
                         return;
                     }
-                    Some(v) if v < 0.0 => {
-                        self.stock_error = Some("Stock cannot be negative.".into());
+                    Some(v) if !v.is_finite() || v < 0.0 => {
+                        self.stock_error = Some("Stock must be zero or a positive number.".into());
                         return;
                     }
                     Some(_) => {}
@@ -219,7 +219,7 @@ impl MedicationEditPanel {
                         self.pill_dose_error = Some("Enter a valid number.".into());
                         return;
                     }
-                    Some(v) if v <= 0.0 => {
+                    Some(v) if !v.is_finite() || v <= 0.0 => {
                         self.pill_dose_error = Some("Pill dose must be greater than zero.".into());
                         return;
                     }
@@ -248,6 +248,7 @@ impl MedicationEditPanel {
                 self.section = Section::ScheduleEdit { schedule_id: None };
             }
             Message::EditSchedule(id) => {
+                self.schedule_error = None;
                 if let Some(med_id) = self.current_medication_id.clone() {
                     if let Some(med) = tracker.medications.iter().find(|m| m.id == med_id) {
                         if let Some(schedule) = med.schedules.iter().find(|s| s.id == id) {
@@ -288,9 +289,13 @@ impl MedicationEditPanel {
             }
             Message::BackToOptionsFromSchedules => self.section = Section::Options,
 
-            Message::ScheduleModeChange(mode) => self.schedule_mode = mode,
+            Message::ScheduleModeChange(mode) => {
+                self.schedule_error = None;
+                self.schedule_mode = mode;
+            }
             Message::SchedulePeriodTypeChange(pt) => self.schedule_period_type = pt,
             Message::ToggleWeekday(day) => {
+                self.schedule_error = None;
                 if let Some(pos) = self.selected_weekdays.iter().position(|d| *d == day) {
                     self.selected_weekdays.remove(pos);
                 } else {
@@ -298,16 +303,19 @@ impl MedicationEditPanel {
                 }
             }
             Message::ScheduleHourChange(v) => {
+                self.schedule_error = None;
                 if v.is_empty() || v.chars().all(|c| c.is_ascii_digit()) {
                     self.schedule_hour = v;
                 }
             }
             Message::ScheduleMinuteChange(v) => {
+                self.schedule_error = None;
                 if v.is_empty() || v.chars().all(|c| c.is_ascii_digit()) {
                     self.schedule_minute = v;
                 }
             }
             Message::SchedulePeriodTimeChange(v) => {
+                self.schedule_error = None;
                 if v.is_empty() || v.chars().all(|c| c.is_ascii_digit()) {
                     self.schedule_period_time = v;
                 }
@@ -322,23 +330,57 @@ impl MedicationEditPanel {
                 }
             }
             Message::SaveSchedule => {
-                let hour: u8 = self.schedule_hour.parse().unwrap_or(0);
-                let minute: u8 = self.schedule_minute.parse().unwrap_or(0);
-                let period_time: u8 = self.schedule_period_time.parse().unwrap_or(1);
+                let hour: u8 = if self.schedule_hour.is_empty() {
+                    self.schedule_error = Some("Hour is required.".into());
+                    return;
+                } else {
+                    match self.schedule_hour.parse::<u8>() {
+                        Ok(hour) if hour <= 23 => hour,
+                        _ => {
+                            self.schedule_error = Some("Hour must be between 0 and 23.".into());
+                            return;
+                        }
+                    }
+                };
+                let minute: u8 = if self.schedule_minute.is_empty() {
+                    self.schedule_error = Some("Minute is required.".into());
+                    return;
+                } else {
+                    match self.schedule_minute.parse::<u8>() {
+                        Ok(minute) if minute <= 59 => minute,
+                        _ => {
+                            self.schedule_error = Some("Minute must be between 0 and 59.".into());
+                            return;
+                        }
+                    }
+                };
                 let dose: f32 = self.schedule_dose.parse().unwrap_or(0.0);
-                if dose <= 0.0 {
+                if !dose.is_finite() || dose <= 0.0 {
                     self.schedule_error = Some("Dose must be greater than zero.".into());
                     return;
                 }
-                let (period_type, week_day) = match self.schedule_mode {
-                    ScheduleMode::Interval => (Some(self.schedule_period_type), None),
-                    ScheduleMode::Weekdays => {
-                        let days = if self.selected_weekdays.is_empty() {
-                            None
+                let (period_type, period_time, week_day) = match self.schedule_mode {
+                    ScheduleMode::Interval => {
+                        let period_time: u8 = if self.schedule_period_time.is_empty() {
+                            1
                         } else {
-                            Some(self.selected_weekdays.clone())
+                            match self.schedule_period_time.parse::<u8>() {
+                                Ok(period_time) if period_time > 0 => period_time,
+                                _ => {
+                                    self.schedule_error =
+                                        Some("Repeat interval must be at least 1.".into());
+                                    return;
+                                }
+                            }
                         };
-                        (None, days)
+                        (Some(self.schedule_period_type), period_time, None)
+                    }
+                    ScheduleMode::Weekdays => {
+                        if self.selected_weekdays.is_empty() {
+                            self.schedule_error = Some("Select at least one weekday.".into());
+                            return;
+                        }
+                        (None, 1, Some(self.selected_weekdays.clone()))
                     }
                 };
 
@@ -393,8 +435,9 @@ impl MedicationEditPanel {
                         self.stock_edit_error = Some("Enter a valid number.".into());
                         return;
                     }
-                    Some(v) if v < 0.0 => {
-                        self.stock_edit_error = Some("Stock cannot be negative.".into());
+                    Some(v) if !v.is_finite() || v < 0.0 => {
+                        self.stock_edit_error =
+                            Some("Stock must be zero or a positive number.".into());
                         return;
                     }
                     Some(v) => {

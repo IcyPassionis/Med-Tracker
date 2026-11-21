@@ -432,6 +432,7 @@ impl Settingsui {
                 let Ok(minutes) = value.parse::<u32>() else {
                     return false;
                 };
+                let minutes = minutes.min(1440);
                 if settings.alarm_time_minutes == minutes {
                     false
                 } else {

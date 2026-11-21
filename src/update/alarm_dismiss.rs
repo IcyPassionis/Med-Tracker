@@ -1,5 +1,6 @@
 use chrono::Utc;
 
+use crate::application::medication::occurrencestatus::OccurrenceStatus;
 use crate::application::states::medicationtracker::MedicationTracker;
 
 pub fn dismiss_expired_alarms(
@@ -32,7 +33,14 @@ pub fn dismiss_expired_alarms(
             .find(|record| &record.id == id)
             .is_some_and(|record| !record.is_one_time())
         {
-            tracker.mark_as_missed(id);
+            // Only Pending records become Missed; a record taken/skipped after the
+            // alarm fired keeps its status (mark_as_missed would refund stock for
+            // a pill the user actually took).
+            if tracker.records.iter().any(|record| {
+                &record.id == id && matches!(record.occurrence_status, OccurrenceStatus::Pending)
+            }) {
+                tracker.mark_as_missed(id);
+            }
         }
         alarming_records.retain(|r| r != id);
     }
@@ -59,7 +67,11 @@ mod tests {
         tracker.toggle_muted(&record_id);
         let mut alarming_records = vec![record_id.clone()];
 
-        assert!(dismiss_expired_alarms(&mut tracker, &mut alarming_records, 15));
+        assert!(dismiss_expired_alarms(
+            &mut tracker,
+            &mut alarming_records,
+            15
+        ));
         assert!(alarming_records.is_empty());
         assert!(matches!(
             tracker.records[0].occurrence_status,
