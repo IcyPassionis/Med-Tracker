@@ -229,24 +229,22 @@ impl MedicationAddPanel {
                 self.section = Section::AddSchedule;
             }
             Message::EditSchedule(id) => {
-                if let Some(med_id) = &self.current_medication_id {
-                    if let Some(med) = state.medications.iter().find(|m| m.id == *med_id) {
-                        if let Some(schedule) = med.schedules.iter().find(|s| s.id == id) {
-                            self.schedule_hour = schedule.time[0].to_string();
-                            self.schedule_minute = schedule.time[1].to_string();
-                            self.schedule_period_time = schedule.period_time.to_string();
-                            self.schedule_period_type =
-                                schedule.period_type.unwrap_or(PeriodType::Daily);
-                            self.schedule_mode = if schedule.week_day.is_some() {
-                                ScheduleMode::Weekdays
-                            } else {
-                                ScheduleMode::Interval
-                            };
-                            self.selected_weekdays = schedule.week_day.clone().unwrap_or_default();
-                            self.schedule_dose = schedule.dose.to_string();
-                            self.editing_schedule_id = Some(id);
-                        }
-                    }
+                if let Some(med_id) = &self.current_medication_id
+                    && let Some(med) = state.medications.iter().find(|m| m.id == *med_id)
+                    && let Some(schedule) = med.schedules.iter().find(|s| s.id == id)
+                {
+                    self.schedule_hour = schedule.time[0].to_string();
+                    self.schedule_minute = schedule.time[1].to_string();
+                    self.schedule_period_time = schedule.period_time.to_string();
+                    self.schedule_period_type = schedule.period_type.unwrap_or(PeriodType::Daily);
+                    self.schedule_mode = if schedule.week_day.is_some() {
+                        ScheduleMode::Weekdays
+                    } else {
+                        ScheduleMode::Interval
+                    };
+                    self.selected_weekdays = schedule.week_day.clone().unwrap_or_default();
+                    self.schedule_dose = schedule.dose.to_string();
+                    self.editing_schedule_id = Some(id);
                 }
                 self.section = Section::AddSchedule;
             }
@@ -296,10 +294,10 @@ impl MedicationAddPanel {
                 }
             }
             Message::DeleteSchedule(id) => {
-                if let Some(med_id) = &self.current_medication_id {
-                    if let Some(med) = state.medications.iter_mut().find(|m| m.id == *med_id) {
-                        med.schedules.retain(|s| s.id != id);
-                    }
+                if let Some(med_id) = &self.current_medication_id
+                    && let Some(med) = state.medications.iter_mut().find(|m| m.id == *med_id)
+                {
+                    med.schedules.retain(|s| s.id != id);
                 }
                 remove_future_records_for_schedule(state, &id);
             }
@@ -360,22 +358,22 @@ impl MedicationAddPanel {
                 if let Some(edit_id) = &self.editing_schedule_id {
                     remove_future_records_for_schedule(state, edit_id);
                 }
-                if let Some(med_id) = &self.current_medication_id {
-                    if let Some(med) = state.medications.iter_mut().find(|m| m.id == *med_id) {
-                        if let Some(edit_id) = &self.editing_schedule_id {
-                            if let Some(s) = med.schedules.iter_mut().find(|s| s.id == *edit_id) {
-                                s.time = [hour, minute];
-                                s.period_time = period_time;
-                                s.period_type = period_type;
-                                s.week_day = week_day;
-                                s.dose = dose;
-                            }
-                        } else {
-                            let mut new_schedule =
-                                Schedule::new([hour, minute], period_type, period_time, dose);
-                            new_schedule.week_day = week_day;
-                            med.schedules.push(new_schedule);
+                if let Some(med_id) = &self.current_medication_id
+                    && let Some(med) = state.medications.iter_mut().find(|m| m.id == *med_id)
+                {
+                    if let Some(edit_id) = &self.editing_schedule_id {
+                        if let Some(s) = med.schedules.iter_mut().find(|s| s.id == *edit_id) {
+                            s.time = [hour, minute];
+                            s.period_time = period_time;
+                            s.period_type = period_type;
+                            s.week_day = week_day;
+                            s.dose = dose;
                         }
+                    } else {
+                        let mut new_schedule =
+                            Schedule::new([hour, minute], period_type, period_time, dose);
+                        new_schedule.week_day = week_day;
+                        med.schedules.push(new_schedule);
                     }
                 }
                 self.reset_schedule_fields();

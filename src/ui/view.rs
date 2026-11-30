@@ -12,12 +12,12 @@ pub fn title(_state: &App, _window_id: window::Id) -> String {
     String::from("Med-Tracker")
 }
 
-pub fn view(state: &App, _window_id: window::Id) -> Element<Message> {
+pub fn view(state: &App, _window_id: window::Id) -> Element<'_, Message> {
     crate::ui::scale::set_font_size(state.settings.font_size);
     main_view(state)
 }
 
-fn main_view(state: &App) -> Element<Message> {
+fn main_view(state: &App) -> Element<'_, Message> {
     let mut content = column![].width(Fill).height(Fill);
     if let Some(error) = &state.resource_startup_error {
         content = content.push(

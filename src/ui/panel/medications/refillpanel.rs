@@ -16,7 +16,6 @@ pub struct RefillPanel {
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    Open(String),
     PillsChange(String),
     Confirm,
     Cancel,
@@ -101,10 +100,6 @@ impl RefillPanel {
 
     pub fn update(&mut self, tracker: &mut MedicationTracker, msg: Message) -> Option<String> {
         match msg {
-            Message::Open(id) => {
-                self.open(id);
-                None
-            }
             Message::PillsChange(v) => {
                 self.warning = None;
                 if v.is_empty() || v.chars().all(|c| c.is_ascii_digit() || c == '.') {

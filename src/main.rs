@@ -21,7 +21,6 @@ use crate::update::generate_records::generate_future_records;
 use crate::update::loadpanel::load_panel;
 use crate::update::time_check::{check_medication_schedule, check_new_day, update_time};
 use application::panel::Panel;
-use chrono;
 use std::sync::OnceLock;
 use ui::panel::{alarm, home, medicationadd, medications, settings};
 
@@ -115,13 +114,13 @@ fn new() -> (App, Task<Message>) {
     // AppImages mount under a temporary path that disappears on exit, so a
     // login autostart entry would always be stale. Leave any existing entry
     // alone and let the settings UI explain that the option is unavailable.
-    if !crate::startup::is_appimage() {
-        if let Err(error) = crate::startup::set_autostart(app.settings.is_auto_startup) {
-            eprintln!("Startup setting could not be reconciled: {error}");
-            app.uistate.settingsui.set_auto_startup_error(Some(
-                crate::startup::user_facing_autostart_error().to_string(),
-            ));
-        }
+    if !crate::startup::is_appimage()
+        && let Err(error) = crate::startup::set_autostart(app.settings.is_auto_startup)
+    {
+        eprintln!("Startup setting could not be reconciled: {error}");
+        app.uistate.settingsui.set_auto_startup_error(Some(
+            crate::startup::user_facing_autostart_error().to_string(),
+        ));
     }
 
     let resources_ready = RESOURCE_STARTUP_ERROR.get().is_some_and(Option::is_none);
@@ -324,30 +323,29 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
             let mut any_new_audible = false;
             for record_id in alarming_records {
                 let is_new = !state.uistate.alarmui.alarming_records.contains(&record_id);
-                if is_new {
-                    if let Some(record) = state
+                if is_new
+                    && let Some(record) = state
                         .medicationtracker
                         .records
                         .iter()
                         .find(|r| r.id == record_id)
-                    {
-                        let med_name = state
-                            .medicationtracker
-                            .medications
-                            .iter()
-                            .find(|m| m.id == record.medication_id)
-                            .map(|m| m.name.as_str())
-                            .or_else(|| record.one_time.as_ref().map(|data| data.name.as_str()))
-                            .unwrap_or("Unknown");
-                        let time_str = record
-                            .time
-                            .with_timezone(&chrono::Local)
-                            .format("%H:%M")
-                            .to_string();
-                        send_alarm_notification(med_name, &time_str);
-                        if !record.is_muted {
-                            any_new_audible = true;
-                        }
+                {
+                    let med_name = state
+                        .medicationtracker
+                        .medications
+                        .iter()
+                        .find(|m| m.id == record.medication_id)
+                        .map(|m| m.name.as_str())
+                        .or_else(|| record.one_time.as_ref().map(|data| data.name.as_str()))
+                        .unwrap_or("Unknown");
+                    let time_str = record
+                        .time
+                        .with_timezone(&chrono::Local)
+                        .format("%H:%M")
+                        .to_string();
+                    send_alarm_notification(med_name, &time_str);
+                    if !record.is_muted {
+                        any_new_audible = true;
                     }
                 }
                 state.uistate.alarmui.add_alarming_record(record_id);

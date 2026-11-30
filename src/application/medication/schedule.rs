@@ -26,10 +26,4 @@ impl Schedule {
             dose,
         }
     }
-    pub fn set_period_type(&mut self, period_type: PeriodType) {
-        self.period_type = Some(period_type);
-    }
-    pub fn set_period_time(&mut self, time: u8) {
-        self.period_time = time;
-    }
 }

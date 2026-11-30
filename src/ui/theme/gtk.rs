@@ -356,7 +356,7 @@ fn parse_css_declarations(contents: &str, colors: &mut HashMap<String, String>) 
             continue;
         };
         let Some(name) = left
-            .rsplit(|character| character == '{' || character == '}')
+            .rsplit(['{', '}'])
             .next()
             .and_then(|part| part.split_whitespace().last())
         else {
@@ -391,9 +391,9 @@ fn strip_css_comments(contents: &str) -> String {
 }
 
 fn theme_from_colors(theme_name: &str, colors: &HashMap<String, String>) -> Option<Theme> {
-    let background = lookup_color(colors, &BACKGROUND_NAMES)?;
-    let text = lookup_color(colors, &TEXT_NAMES)?;
-    let primary = lookup_color(colors, &PRIMARY_NAMES)?;
+    let background = lookup_color(colors, BACKGROUND_NAMES)?;
+    let text = lookup_color(colors, TEXT_NAMES)?;
+    let primary = lookup_color(colors, PRIMARY_NAMES)?;
     let is_dark = luminance(background) < 0.5;
     let fallback = if is_dark {
         Palette::DARK
@@ -405,9 +405,9 @@ fn theme_from_colors(theme_name: &str, colors: &HashMap<String, String>) -> Opti
         background,
         text,
         primary,
-        success: lookup_color(colors, &SUCCESS_NAMES).unwrap_or(fallback.success),
-        warning: lookup_color(colors, &WARNING_NAMES).unwrap_or(fallback.warning),
-        danger: lookup_color(colors, &DANGER_NAMES).unwrap_or(fallback.danger),
+        success: lookup_color(colors, SUCCESS_NAMES).unwrap_or(fallback.success),
+        warning: lookup_color(colors, WARNING_NAMES).unwrap_or(fallback.warning),
+        danger: lookup_color(colors, DANGER_NAMES).unwrap_or(fallback.danger),
     };
 
     Some(Theme::custom(format!("GTK: {theme_name}"), palette))
@@ -806,7 +806,7 @@ mod tests {
         )
         .expect("contained stylesheet should be written");
 
-        let theme = load_from_roots(&[], &[directory.clone()], Some("Adwaita"))
+        let theme = load_from_roots(&[], std::slice::from_ref(&directory), Some("Adwaita"))
             .expect("contained stylesheet should resolve");
 
         assert_eq!(theme.palette().primary, Color::from_rgb8(0x12, 0x34, 0x56));

@@ -34,37 +34,6 @@ pub fn generate_future_records(tracker: &mut MedicationTracker) {
     }
 }
 
-pub fn generate_records_for_medication(tracker: &mut MedicationTracker, medication_id: &str) {
-    let today = Local::now().date_naive();
-    let end_date = today
-        .checked_add_months(Months::new(GENERATION_WINDOW_MONTHS))
-        .expect("Date overflow adding generation window");
-    let medication = tracker.medications.iter().find(|m| m.id == medication_id);
-    if let Some(medication) = medication {
-        if medication.is_archived {
-            return;
-        }
-        let mut new_records = Vec::new();
-        for schedule in &medication.schedules {
-            let records = if schedule.period_type.is_some() {
-                generate_interval_records(medication, schedule, today, end_date, &tracker.records)
-            } else {
-                generate_weekday_records(medication, schedule, today, end_date, &tracker.records)
-            };
-            new_records.extend(records);
-        }
-        for record in &new_records {
-            println!(
-                "  Record: {} at {}",
-                record.medication_id,
-                record.time.with_timezone(&Local).format("%Y-%m-%d %H:%M")
-            );
-        }
-        tracker.records.extend(new_records);
-    }
-    println!("Record-Size: {}", tracker.records.len());
-}
-
 fn generate_weekday_records(
     medication: &Medication,
     schedule: &Schedule,
@@ -85,10 +54,10 @@ fn generate_weekday_records(
         if day_matches {
             // `create_record` returns `None` for unusable schedule data (invalid time,
             // or a local time that does not exist on this date) and already warned.
-            if let Some(record) = create_record(medication, schedule, date) {
-                if !record_exists(existing_records, &record) {
-                    records.push(record);
-                }
+            if let Some(record) = create_record(medication, schedule, date)
+                && !record_exists(existing_records, &record)
+            {
+                records.push(record);
             }
         }
         date = date
@@ -127,22 +96,21 @@ fn generate_interval_records(
     while date < start_date {
         date = advance_by_period(date, period_type, interval);
     }
-    if date <= end_date {
-        if let Some(record) = create_record(medication, schedule, date) {
-            if !record_exists(existing_records, &record) {
-                records.push(record);
-            }
-        }
+    if date <= end_date
+        && let Some(record) = create_record(medication, schedule, date)
+        && !record_exists(existing_records, &record)
+    {
+        records.push(record);
     }
     loop {
         date = advance_by_period(date, period_type, interval);
         if date > end_date {
             break;
         }
-        if let Some(record) = create_record(medication, schedule, date) {
-            if !record_exists(existing_records, &record) {
-                records.push(record);
-            }
+        if let Some(record) = create_record(medication, schedule, date)
+            && !record_exists(existing_records, &record)
+        {
+            records.push(record);
         }
     }
 

@@ -385,8 +385,6 @@ impl AlarmUI {
             self.alarming_records.push(record_id);
         }
     }
-
-    pub fn set_section_to_main(&mut self) {}
 }
 
 #[derive(Debug, Clone)]

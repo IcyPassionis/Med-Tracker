@@ -13,9 +13,7 @@ fn detect_dark_light() -> Result<Theme, dark_light::Error> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
-        .map_err(|error| {
-            dark_light::Error::Io(std::io::Error::new(std::io::ErrorKind::Other, error))
-        })?;
+        .map_err(|error| dark_light::Error::Io(std::io::Error::other(error)))?;
     let _guard = runtime.enter();
     let mode = dark_light::detect()?;
     let theme = match mode {

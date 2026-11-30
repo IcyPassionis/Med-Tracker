@@ -19,7 +19,7 @@ pub enum Section {
     Options,
     MedicationEdit,
     ScheduleList,
-    ScheduleEdit { schedule_id: Option<String> },
+    ScheduleEdit,
     Stock,
 }
 
@@ -150,14 +150,12 @@ impl MedicationEditPanel {
     }
 
     pub fn view<'a>(&self, tracker: &'a MedicationTracker) -> Option<Element<'a, Message>> {
-        if self.current_medication_id.is_none() {
-            return None;
-        }
+        self.current_medication_id.as_ref()?;
         let section_view = match &self.section {
             Section::Options => self.options_overlay(tracker),
             Section::MedicationEdit => self.medication_edit_overlay(),
             Section::ScheduleList => self.schedule_list_overlay(tracker),
-            Section::ScheduleEdit { .. } => self.schedule_edit_overlay(tracker),
+            Section::ScheduleEdit => self.schedule_edit_overlay(tracker),
             Section::Stock => self.stock_overlay(),
         };
         Some(
@@ -225,14 +223,14 @@ impl MedicationEditPanel {
                     }
                     Some(_) => {}
                 }
-                if let Some(id) = self.current_medication_id.clone() {
-                    if let Some(med) = tracker.medications.iter_mut().find(|m| m.id == id) {
-                        med.name = name.to_string();
-                        med.stock = parsed_stock.unwrap();
-                        med.pill_dose = parsed_pill_dose.unwrap();
-                        med.dose_type = self.dose_type;
-                        self.pending_save = true;
-                    }
+                if let Some(id) = self.current_medication_id.clone()
+                    && let Some(med) = tracker.medications.iter_mut().find(|m| m.id == id)
+                {
+                    med.name = name.to_string();
+                    med.stock = parsed_stock.unwrap();
+                    med.pill_dose = parsed_pill_dose.unwrap();
+                    med.dose_type = self.dose_type;
+                    self.pending_save = true;
                 }
                 self.section = Section::Options;
             }
@@ -245,32 +243,28 @@ impl MedicationEditPanel {
 
             Message::OpenNewSchedule => {
                 self.reset_schedule_fields();
-                self.section = Section::ScheduleEdit { schedule_id: None };
+                self.section = Section::ScheduleEdit;
             }
             Message::EditSchedule(id) => {
                 self.schedule_error = None;
-                if let Some(med_id) = self.current_medication_id.clone() {
-                    if let Some(med) = tracker.medications.iter().find(|m| m.id == med_id) {
-                        if let Some(schedule) = med.schedules.iter().find(|s| s.id == id) {
-                            self.schedule_hour = schedule.time[0].to_string();
-                            self.schedule_minute = schedule.time[1].to_string();
-                            self.schedule_period_time = schedule.period_time.to_string();
-                            self.schedule_period_type =
-                                schedule.period_type.unwrap_or(PeriodType::Daily);
-                            self.schedule_mode = if schedule.week_day.is_some() {
-                                ScheduleMode::Weekdays
-                            } else {
-                                ScheduleMode::Interval
-                            };
-                            self.selected_weekdays = schedule.week_day.clone().unwrap_or_default();
-                            self.schedule_dose = schedule.dose.to_string();
-                            self.editing_schedule_id = Some(id.clone());
-                        }
-                    }
+                if let Some(med_id) = self.current_medication_id.clone()
+                    && let Some(med) = tracker.medications.iter().find(|m| m.id == med_id)
+                    && let Some(schedule) = med.schedules.iter().find(|s| s.id == id)
+                {
+                    self.schedule_hour = schedule.time[0].to_string();
+                    self.schedule_minute = schedule.time[1].to_string();
+                    self.schedule_period_time = schedule.period_time.to_string();
+                    self.schedule_period_type = schedule.period_type.unwrap_or(PeriodType::Daily);
+                    self.schedule_mode = if schedule.week_day.is_some() {
+                        ScheduleMode::Weekdays
+                    } else {
+                        ScheduleMode::Interval
+                    };
+                    self.selected_weekdays = schedule.week_day.clone().unwrap_or_default();
+                    self.schedule_dose = schedule.dose.to_string();
+                    self.editing_schedule_id = Some(id.clone());
                 }
-                self.section = Section::ScheduleEdit {
-                    schedule_id: Some(id),
-                };
+                self.section = Section::ScheduleEdit;
             }
             Message::DeleteSchedule(id) => {
                 let med_id = self.current_medication_id.clone();
@@ -397,14 +391,14 @@ impl MedicationEditPanel {
                                 && matches!(r.occurrence_status, OccurrenceStatus::Pending)
                                 && !r.rescheduled)
                         });
-                        if let Some(med) = tracker.medications.iter_mut().find(|m| m.id == med_id) {
-                            if let Some(s) = med.schedules.iter_mut().find(|s| s.id == eid) {
-                                s.time = [hour, minute];
-                                s.period_time = period_time;
-                                s.period_type = period_type;
-                                s.week_day = week_day;
-                                s.dose = dose;
-                            }
+                        if let Some(med) = tracker.medications.iter_mut().find(|m| m.id == med_id)
+                            && let Some(s) = med.schedules.iter_mut().find(|s| s.id == eid)
+                        {
+                            s.time = [hour, minute];
+                            s.period_time = period_time;
+                            s.period_type = period_type;
+                            s.week_day = week_day;
+                            s.dose = dose;
                         }
                     } else {
                         if let Some(med) = tracker.medications.iter_mut().find(|m| m.id == med_id) {
@@ -441,11 +435,11 @@ impl MedicationEditPanel {
                         return;
                     }
                     Some(v) => {
-                        if let Some(id) = self.current_medication_id.clone() {
-                            if let Some(med) = tracker.medications.iter_mut().find(|m| m.id == id) {
-                                med.stock = v;
-                                self.pending_save = true;
-                            }
+                        if let Some(id) = self.current_medication_id.clone()
+                            && let Some(med) = tracker.medications.iter_mut().find(|m| m.id == id)
+                        {
+                            med.stock = v;
+                            self.pending_save = true;
                         }
                     }
                 }

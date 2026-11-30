@@ -48,10 +48,6 @@ impl ReschedulePanel {
         self.warning = None;
     }
 
-    pub fn is_open(&self) -> bool {
-        !self.record_ids.is_empty()
-    }
-
     pub fn view(&self) -> Option<Element<'_, Message>> {
         if self.record_ids.is_empty() {
             return None;
@@ -180,11 +176,11 @@ impl ReschedulePanel {
     fn handle_confirm(&mut self, tracker: &mut MedicationTracker) -> Option<Vec<String>> {
         let hour: i32 = self.hour.parse().unwrap_or(-1);
         let minute: i32 = self.minute.parse().unwrap_or(-1);
-        if hour < 0 || hour > 23 {
+        if !(0..=23).contains(&hour) {
             self.warning = Some("Hour must be between 0 and 23.".into());
             return None;
         }
-        if minute < 0 || minute > 59 {
+        if !(0..=59).contains(&minute) {
             self.warning = Some("Minute must be between 0 and 59.".into());
             return None;
         }

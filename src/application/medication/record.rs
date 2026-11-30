@@ -67,20 +67,6 @@ impl Record {
     pub fn is_one_time(&self) -> bool {
         self.one_time.is_some()
     }
-
-    pub fn empty_new() -> Self {
-        Record {
-            id: uuid::Uuid::new_v4().to_string(),
-            medication_id: String::new(),
-            schedule_id: String::new(),
-            time: chrono::Utc::now(),
-            occurrence_status: OccurrenceStatus::Pending,
-            rescheduled: false,
-            is_muted: false,
-            pills_deducted: 0.0,
-            one_time: None,
-        }
-    }
 }
 
 #[cfg(test)]

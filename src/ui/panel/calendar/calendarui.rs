@@ -48,7 +48,7 @@ impl CalendarUI {
             week = week.push(Self::calendar_day_button(date, percentage));
             week_slots += 1;
 
-            if (leading_empty + day as usize) % 7 == 0 {
+            if (leading_empty + day as usize).is_multiple_of(7) {
                 weeks.push(week);
                 week = row![].spacing(8).width(Fill);
                 week_slots = 0;

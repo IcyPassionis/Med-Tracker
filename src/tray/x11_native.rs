@@ -134,8 +134,8 @@ fn native_stream(generation: &u64) -> BoxStream<'static, Message> {
     drop(desired);
 
     Box::pin(iced::stream::channel(16, async move |mut output| {
-        if let Some(error) = initial_failure {
-            if output
+        if let Some(error) = initial_failure
+            && output
                 .send(Message::Tray {
                     backend: TrayBackend::NativeX11,
                     generation,
@@ -143,9 +143,8 @@ fn native_stream(generation: &u64) -> BoxStream<'static, Message> {
                 })
                 .await
                 .is_err()
-            {
-                return;
-            }
+        {
+            return;
         }
         loop {
             let event = match events.recv().await {
@@ -193,10 +192,10 @@ fn native_stream(generation: &u64) -> BoxStream<'static, Message> {
                 }
                 _ => None,
             };
-            if let Some(message) = message {
-                if output.send(message).await.is_err() {
-                    break;
-                }
+            if let Some(message) = message
+                && output.send(message).await.is_err()
+            {
+                break;
             }
         }
     }))

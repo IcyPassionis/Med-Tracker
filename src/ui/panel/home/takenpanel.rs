@@ -5,7 +5,7 @@ use crate::ui::style;
 use crate::ui::style::alarm::button::{alarm_action_button, alarm_take_button};
 use crate::ui::style::medications::container::backdrop;
 use crate::ui::style::time::container::overlay_panel_container;
-use chrono::{DateTime, TimeZone, Timelike, Utc};
+use chrono::{TimeZone, Utc};
 use iced::Length::Fill;
 use iced::widget::{Image, button, column, container, row, text, text_input};
 use iced::{ContentFit, Element, Padding, alignment};
@@ -220,11 +220,11 @@ impl TakenPanel {
     fn handle_confirm(&mut self, tracker: &mut MedicationTracker) -> Option<String> {
         let hour: i32 = self.hour.parse().unwrap_or(-1);
         let minute: i32 = self.minute.parse().unwrap_or(-1);
-        if hour < 0 || hour > 23 {
+        if !(0..=23).contains(&hour) {
             self.warning = Some("Hour must be between 0 and 23.".into());
             return None;
         }
-        if minute < 0 || minute > 59 {
+        if !(0..=59).contains(&minute) {
             self.warning = Some("Minute must be between 0 and 59.".into());
             return None;
         }

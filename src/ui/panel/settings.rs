@@ -126,7 +126,7 @@ impl Settingsui {
                 settings.font_size as f32,
                 Message::SetFontSize,
             )
-            .step(1.0)
+            .step(1.0_f32)
             .width(Fill),
             text(format!("{} px", settings.font_size))
                 .size(text_px(16.0))

@@ -19,16 +19,6 @@ impl MedicationTracker {
             last_generation_date: None,
         }
     }
-    pub fn generate_records(
-        &mut self,
-        start_time: DateTime<chrono::Utc>,
-        end_time: DateTime<chrono::Utc>,
-    ) {
-        for medication in self.medications.iter() {
-            for schedule in medication.schedules.iter() {}
-        }
-    }
-
     pub fn insert_one_time_record(
         &mut self,
         name: String,

@@ -36,12 +36,11 @@ fn installed_directory() -> Result<PathBuf, StartupError> {
 }
 
 fn autostart_directory_for(executable: &Path, local_bundle: &Path) -> PathBuf {
-    if let Some(directory) = executable.parent() {
-        if executable.file_name().is_some_and(|name| name == APP_NAME)
-            && validate_install(directory).is_ok()
-        {
-            return directory.to_path_buf();
-        }
+    if let Some(directory) = executable.parent()
+        && executable.file_name().is_some_and(|name| name == APP_NAME)
+        && validate_install(directory).is_ok()
+    {
+        return directory.to_path_buf();
     }
     local_bundle.to_path_buf()
 }
@@ -204,6 +203,9 @@ pub enum StartupWindow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayStartupEvent {
     Ready,
+    // Only produced by tests today; the runtime tray-failure path uses
+    // `TrayEvent::Failed` instead. Kept for the transition table.
+    #[allow(dead_code)]
     Failed,
     Timeout,
     UserActivated,

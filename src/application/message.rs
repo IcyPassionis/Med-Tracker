@@ -26,7 +26,9 @@ pub enum Message {
         loss_generation: u64,
     },
     CloseRequested(iced::window::Id),
-    WindowOpened(iced::window::Id),
+    // The id of the window that opened is not needed by current update logic,
+    // but the payload keeps the subscription mapping straightforward.
+    WindowOpened(#[allow(dead_code)] iced::window::Id),
     HideSidebar,
     OpenSidebar,
 }

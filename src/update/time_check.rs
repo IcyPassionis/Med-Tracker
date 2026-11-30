@@ -7,7 +7,7 @@ use crate::application::{
 use crate::update::generate_records::generate_future_records;
 use chrono::{Datelike, Local, Utc};
 
-pub fn update_time(state: &App) -> Subscription<Message> {
+pub fn update_time(_state: &App) -> Subscription<Message> {
     time::every(time::Duration::from_secs(30)).map(|_| Message::TimeCheck)
 }
 

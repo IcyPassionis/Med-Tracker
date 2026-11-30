@@ -15,7 +15,6 @@ pub fn overlay_panel_container(theme: &Theme) -> Style {
                 bottom_left: 45.0,
                 bottom_right: 45.0,
             },
-            ..Default::default()
         },
         shadow: Shadow {
             color: Color::BLACK,
@@ -39,7 +38,6 @@ pub fn record_status_container(theme: &Theme) -> Style {
                 bottom_left: 10.0,
                 bottom_right: 10.0,
             },
-            ..Default::default()
         },
         ..Default::default()
     }
@@ -57,7 +55,6 @@ pub fn schedule_container(theme: &Theme) -> Style {
                 bottom_left: 45.0,
                 bottom_right: 45.0,
             },
-            ..Default::default()
         },
         shadow: Shadow {
             color: Color::BLACK,
