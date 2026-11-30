@@ -66,14 +66,14 @@ Build it:
 Output: `dist/med-tracker-<version>-x86_64.AppImage` plus `.sha256`.
 
 ```bash
-chmod +x dist/med-tracker-0.8.5-x86_64.AppImage
-./dist/med-tracker-0.8.5-x86_64.AppImage
+chmod +x dist/med-tracker-0.8.6-x86_64.AppImage
+./dist/med-tracker-0.8.6-x86_64.AppImage
 ```
 
 If FUSE 2 is not available on your system:
 
 ```bash
-APPIMAGE_EXTRACT_AND_RUN=1 ./dist/med-tracker-0.8.5-x86_64.AppImage
+APPIMAGE_EXTRACT_AND_RUN=1 ./dist/med-tracker-0.8.6-x86_64.AppImage
 ```
 
 The AppImage uses the system GTK3, ALSA and graphics drivers. On
