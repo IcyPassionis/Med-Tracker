@@ -1,6 +1,7 @@
 mod application;
 mod audio;
 mod branding;
+mod i18n;
 mod instance;
 mod notify;
 mod persistence;
@@ -15,6 +16,7 @@ use ui::view;
 
 use crate::application::app::App;
 use crate::audio::alarm::{play_alarm, stop_alarm};
+use crate::i18n::{t, tr};
 use crate::notify::notification::send_alarm_notification;
 use crate::update::alarm_dismiss::dismiss_expired_alarms;
 use crate::update::generate_records::generate_future_records;
@@ -29,9 +31,9 @@ static RESOURCE_STARTUP_ERROR: OnceLock<Option<String>> = OnceLock::new();
 fn main() {
     let resource_error = crate::startup::use_resource_root()
         .err()
-        .map(|error| format!("Application resources could not be located: {error}"));
+        .map(|error| error.to_string());
     if let Some(error) = &resource_error {
-        eprintln!("{error}");
+        eprintln!("Application resources could not be located: {error}");
     }
     let _ = RESOURCE_STARTUP_ERROR.set(resource_error);
 
@@ -92,7 +94,11 @@ fn new() -> (App, Task<Message>) {
     if let Some(settings) = persistence::load_settings() {
         app.settings = settings;
     }
-    app.resource_startup_error = RESOURCE_STARTUP_ERROR.get().and_then(Clone::clone);
+    i18n::init(&app.settings.language);
+    app.resource_startup_error = RESOURCE_STARTUP_ERROR
+        .get()
+        .and_then(Clone::clone)
+        .map(|error| tr("app.resource_error", &[&error]));
     app.refresh_system_theme();
     let old_date = app.medicationtracker.last_generation_date;
     check_new_day(&mut app.medicationtracker);
@@ -118,9 +124,9 @@ fn new() -> (App, Task<Message>) {
         && let Err(error) = crate::startup::set_autostart(app.settings.is_auto_startup)
     {
         eprintln!("Startup setting could not be reconciled: {error}");
-        app.uistate.settingsui.set_auto_startup_error(Some(
-            crate::startup::user_facing_autostart_error().to_string(),
-        ));
+        app.uistate
+            .settingsui
+            .set_auto_startup_error(Some(crate::startup::user_facing_autostart_error()));
     }
 
     let resources_ready = RESOURCE_STARTUP_ERROR.get().is_some_and(Option::is_none);
@@ -335,15 +341,15 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
                         .medications
                         .iter()
                         .find(|m| m.id == record.medication_id)
-                        .map(|m| m.name.as_str())
-                        .or_else(|| record.one_time.as_ref().map(|data| data.name.as_str()))
-                        .unwrap_or("Unknown");
+                        .map(|m| m.name.clone())
+                        .or_else(|| record.one_time.as_ref().map(|data| data.name.clone()))
+                        .unwrap_or_else(|| t("alarm.unknown"));
                     let time_str = record
                         .time
                         .with_timezone(&chrono::Local)
                         .format("%H:%M")
                         .to_string();
-                    send_alarm_notification(med_name, &time_str);
+                    send_alarm_notification(&med_name, &time_str);
                     if !record.is_muted {
                         any_new_audible = true;
                     }
@@ -464,7 +470,7 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
         Message::Settings(settings::Message::ChooseSoundFile) => Task::perform(
             async {
                 rfd::AsyncFileDialog::new()
-                    .add_filter("Supported audio", &["wav", "ogg"])
+                    .add_filter(t("app.audio_filter"), &["wav", "ogg"])
                     .pick_file()
                     .await
                     .map(|file| file.path().to_path_buf())
@@ -496,7 +502,7 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
                 Err(error) => {
                     eprintln!("Start-with-system setting failed: {error}");
                     state.uistate.settingsui.set_auto_startup_error(Some(
-                        crate::startup::user_facing_autostart_error().to_string(),
+                        crate::startup::user_facing_autostart_error(),
                     ));
                 }
             }

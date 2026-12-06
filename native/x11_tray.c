@@ -194,7 +194,8 @@ static void on_embedded_changed(GObject *object, GParamSpec *property,
 
 int med_tracker_x11_tray_run(TrayEventCallback callback, void *user_data,
                              const uint8_t *rgba, int width, int height,
-                             int stride) {
+                             int stride, const char *show_label,
+                             const char *exit_label) {
     event_callback = callback;
     event_user_data = user_data;
     if (!gtk_init_check(NULL, NULL)) {
@@ -233,9 +234,9 @@ int med_tracker_x11_tray_run(TrayEventCallback callback, void *user_data,
 
     menu = gtk_menu_new();
     g_object_ref_sink(menu);
-    GtkWidget *show = gtk_menu_item_new_with_label("Show Application");
+    GtkWidget *show = gtk_menu_item_new_with_label(show_label ? show_label : "Show Application");
     GtkWidget *separator = gtk_separator_menu_item_new();
-    GtkWidget *exit = gtk_menu_item_new_with_label("Exit");
+    GtkWidget *exit = gtk_menu_item_new_with_label(exit_label ? exit_label : "Exit");
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), show);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), separator);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), exit);

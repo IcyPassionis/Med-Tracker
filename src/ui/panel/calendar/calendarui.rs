@@ -61,11 +61,26 @@ impl CalendarUI {
             weeks.push(week);
         }
 
-        let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-            .into_iter()
-            .fold(row![].spacing(8).width(Fill), |row, day| {
-                row.push(container(text(day).size(text_px(16.0)).center()).width(Fill))
-            });
+        let weekdays = [
+            chrono::Weekday::Mon,
+            chrono::Weekday::Tue,
+            chrono::Weekday::Wed,
+            chrono::Weekday::Thu,
+            chrono::Weekday::Fri,
+            chrono::Weekday::Sat,
+            chrono::Weekday::Sun,
+        ]
+        .into_iter()
+        .fold(row![].spacing(8).width(Fill), |row, day| {
+            row.push(
+                container(
+                    text(crate::i18n::weekday_short(day))
+                        .size(text_px(16.0))
+                        .center(),
+                )
+                .width(Fill),
+            )
+        });
         let week_column = weeks
             .into_iter()
             .fold(column![].spacing(8), |column, week| column.push(week));
@@ -76,7 +91,7 @@ impl CalendarUI {
     fn calendar_bottom_panel_view<'a>(&'a self) -> Element<'a, Message> {
         let latest_month = next_month(first_of_month(Local::now().date_naive()));
         let can_go_next = self.month < latest_month;
-        let month_label = text(self.month.format("%B %Y").to_string()).size(text_px(24.0));
+        let month_label = text(crate::i18n::month_year(self.month)).size(text_px(24.0));
 
         row![
             button(text("<").size(text_px(22.0)))

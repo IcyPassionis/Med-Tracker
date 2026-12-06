@@ -86,7 +86,7 @@ impl MedicationTracker {
             Some(idx) => idx,
             None => return,
         };
-        let pill_dose = self.medications[medication].pill_dose;
+        let pill_dose = self.medications[medication].effective_pill_dose();
         let schedule = match self.medications[medication]
             .schedules
             .iter()
@@ -236,7 +236,8 @@ impl MedicationTracker {
     pub fn days_left(&self, medication_id: &str) -> Option<u32> {
         const PROJECTION_DAYS: f32 = 28.0;
         let med = self.medications.iter().find(|m| m.id == medication_id)?;
-        if med.stock <= 0.0 || med.pill_dose <= 0.0 {
+        let pill_dose = med.effective_pill_dose();
+        if med.stock <= 0.0 || pill_dose <= 0.0 {
             return None;
         }
         let now = Utc::now();
@@ -254,7 +255,7 @@ impl MedicationTracker {
             let Some(schedule) = med.schedules.iter().find(|s| s.id == record.schedule_id) else {
                 continue;
             };
-            total_pills += schedule.dose / med.pill_dose;
+            total_pills += schedule.dose / pill_dose;
         }
         let daily_usage = total_pills / PROJECTION_DAYS;
         if daily_usage <= 0.0 {
@@ -437,5 +438,101 @@ mod tests {
         for id in kept_ids {
             assert!(tracker.records.iter().any(|r| r.id == id));
         }
+    }
+
+    /// Tracker with one medication and one pending record due now.
+    fn tracker_with_dose(
+        dose_type: DoseType,
+        stock: f32,
+        pill_dose: f32,
+        dose: f32,
+    ) -> (MedicationTracker, String) {
+        let mut medication = Medication::new("Test".into(), stock);
+        medication.dose_type = dose_type;
+        medication.pill_dose = pill_dose;
+        let mut schedule = crate::application::medication::schedule::Schedule::new(
+            [12, 0],
+            Some(crate::application::medication::periodtype::PeriodType::Daily),
+            1,
+            dose,
+        );
+        schedule.id = "schedule-id".into();
+        medication.schedules.push(schedule);
+        let medication_id = medication.id.clone();
+        let record = Record::new(medication_id, "schedule-id".into(), Utc::now());
+        let record_id = record.id.clone();
+        let mut tracker = MedicationTracker::new();
+        tracker.medications.push(medication);
+        tracker.records.push(record);
+        (tracker, record_id)
+    }
+
+    fn stock_after_taking(dose_type: DoseType, stock: f32, pill_dose: f32, dose: f32) -> f32 {
+        let (mut tracker, record_id) = tracker_with_dose(dose_type, stock, pill_dose, dose);
+        tracker.mark_as_taken(&record_id);
+        tracker.medications[0].stock
+    }
+
+    #[test]
+    fn mass_units_deduct_dose_divided_by_amount_per_piece() {
+        assert_eq!(stock_after_taking(DoseType::Mg, 10.0, 500.0, 1000.0), 8.0);
+        assert_eq!(stock_after_taking(DoseType::Mcg, 10.0, 50.0, 25.0), 9.5);
+    }
+
+    #[test]
+    fn volume_units_work_with_stock_in_ml_or_in_bottles() {
+        // Stock counted in ml: one "piece" is 1 ml.
+        assert_eq!(stock_after_taking(DoseType::Ml, 100.0, 1.0, 5.0), 95.0);
+        // Stock counted in 100 ml bottles.
+        assert_eq!(stock_after_taking(DoseType::Ml, 2.0, 100.0, 5.0), 1.95);
+        // Measuring spoon doses against a bottle holding 20 spoons.
+        assert_eq!(stock_after_taking(DoseType::Tsp, 2.0, 20.0, 2.0), 1.9);
+    }
+
+    #[test]
+    fn container_count_units_use_amount_per_container() {
+        // A 200-puff inhaler counted as one piece of stock.
+        assert_eq!(stock_after_taking(DoseType::Puff, 2.0, 200.0, 2.0), 1.99);
+        // Drops counted directly (pill_dose 1).
+        assert_eq!(stock_after_taking(DoseType::Drop, 50.0, 1.0, 3.0), 47.0);
+    }
+
+    #[test]
+    fn item_units_ignore_a_leftover_pill_dose() {
+        // pill_dose 500 is left over from when the unit was mg; one tablet
+        // taken must still remove one tablet, not 1/500 of one.
+        for unit in [
+            DoseType::Piece,
+            DoseType::Sachet,
+            DoseType::Patch,
+            DoseType::Suppository,
+        ] {
+            assert_eq!(stock_after_taking(unit, 10.0, 500.0, 2.0), 8.0, "{unit:?}");
+        }
+    }
+
+    #[test]
+    fn untaking_restores_exactly_what_was_deducted_for_every_unit() {
+        for unit in DoseType::ALL {
+            let (mut tracker, record_id) = tracker_with_dose(unit, 10.0, 2.0, 1.0);
+            tracker.mark_as_taken(&record_id);
+            assert!(tracker.medications[0].stock < 10.0, "{unit:?}");
+            tracker.mark_as_taken(&record_id);
+            assert_eq!(tracker.medications[0].stock, 10.0, "{unit:?}");
+        }
+    }
+
+    #[test]
+    fn days_left_for_item_units_ignores_leftover_pill_dose() {
+        let (mut tracker, _) = tracker_with_dose(DoseType::Piece, 10.0, 500.0, 1.0);
+        let medication_id = tracker.medications[0].id.clone();
+        tracker.records.clear();
+        tracker.records.push(Record::new(
+            medication_id.clone(),
+            "schedule-id".into(),
+            Utc::now() + Duration::hours(1),
+        ));
+        // 1 piece in the 28-day window -> 10 / (1/28) = 280 days.
+        assert_eq!(tracker.days_left(&medication_id), Some(280));
     }
 }

@@ -46,6 +46,7 @@ install -d \
   "$STAGE/usr/bin" \
   "$STAGE/usr/lib/$APP/icons" \
   "$STAGE/usr/lib/$APP/audio" \
+  "$STAGE/usr/lib/$APP/translations" \
   "$STAGE/usr/share/applications" \
   "$STAGE/usr/share/icons/hicolor/scalable/apps" \
   "$STAGE/usr/share/icons/hicolor/256x256/apps" \
@@ -54,6 +55,7 @@ install -d \
 install -m755 "$BINARY" "$STAGE/usr/lib/$APP/Med-Tracker"
 install -m644 icons/*.png icons/*.svg "$STAGE/usr/lib/$APP/icons/"
 install -m644 audio/*.wav "$STAGE/usr/lib/$APP/audio/"
+install -m644 translations/*.json "$STAGE/usr/lib/$APP/translations/"
 ln -s "/usr/lib/$APP/Med-Tracker" "$STAGE/usr/bin/$APP"
 install -m644 packaging/med-tracker.desktop "$STAGE/usr/share/applications/$APP.desktop"
 install -m644 icons/med-tracker.svg "$STAGE/usr/share/icons/hicolor/scalable/apps/$APP.svg"

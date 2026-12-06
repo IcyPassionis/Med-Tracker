@@ -36,7 +36,7 @@ fn load_tracker_from(path: &Path) -> Option<MedicationTracker> {
 /// Copies a data file that exists but cannot be loaded to
 /// `<path>.corrupt-<unix timestamp>` so the caller's fresh tracker cannot
 /// overwrite the user's history. Copy failures are reported but never fatal.
-fn warn_after_backup(path: &Path) {
+pub(super) fn warn_after_backup(path: &Path) {
     match backup_corrupt_file(path) {
         Some(backup) => eprintln!(
             "{} was corrupt; backed up to {}",
@@ -71,6 +71,16 @@ fn backup_corrupt_file(path: &Path) -> Option<PathBuf> {
 /// poison the UI. NaN and negative values used to pass every comparison guard,
 /// so invalid data loaded straight into the running application.
 fn sanitize_tracker(tracker: &mut MedicationTracker) {
+    // A date in the future (restored backup, clock moved back) would stop day
+    // rollover and record generation until the calendar caught up. Generation
+    // skips records that already exist, so starting over is safe.
+    if tracker
+        .last_generation_date
+        .is_some_and(|date| date > chrono::Local::now().date_naive())
+    {
+        eprintln!("last_generation_date is in the future; reset");
+        tracker.last_generation_date = None;
+    }
     for medication in &mut tracker.medications {
         if !medication.stock.is_finite() || medication.stock < 0.0 {
             eprintln!(
@@ -147,7 +157,8 @@ fn sanitize_tracker(tracker: &mut MedicationTracker) {
 mod tests {
     use super::*;
     use crate::application::medication::{
-        medication::Medication, periodtype::PeriodType, schedule::Schedule,
+        dosetype::DoseType, medication::Medication, medicationform::MedicationForm,
+        periodtype::PeriodType, schedule::Schedule,
     };
 
     fn temp_dir(label: &str) -> PathBuf {
@@ -251,5 +262,93 @@ mod tests {
         assert!(schedule.week_day.is_none());
 
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn old_format_file_with_original_units_loads_with_unspecified_form() {
+        let dir = temp_dir("old-units");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("data.json");
+        // Exactly the shape written before forms and the new units existed.
+        fs::write(
+            &path,
+            r#"{
+                "records": [
+                    {
+                        "id": "rec-1",
+                        "medication_id": "",
+                        "schedule_id": "",
+                        "time": "2025-01-01T08:00:00Z",
+                        "occurrence_status": "Pending",
+                        "one_time": {"name": "One-off", "dose": 2.5, "dose_type": "Ml"}
+                    }
+                ],
+                "medications": [
+                    {"id": "m-mg", "name": "A", "stock": 10.0, "pill_dose": 500.0,
+                     "dose_type": "Mg", "created_at": "2025-01-01T08:00:00Z"},
+                    {"id": "m-mcg", "name": "B", "dose_type": "Mcg",
+                     "created_at": "2025-01-01T08:00:00Z"},
+                    {"id": "m-ml", "name": "C", "dose_type": "Ml",
+                     "created_at": "2025-01-01T08:00:00Z"},
+                    {"id": "m-unit", "name": "D", "dose_type": "Unit",
+                     "created_at": "2025-01-01T08:00:00Z"}
+                ],
+                "last_generation_date": null
+            }"#,
+        )
+        .unwrap();
+
+        let tracker = load_tracker_from(&path).expect("old-format data must load");
+        let units: Vec<DoseType> = tracker.medications.iter().map(|m| m.dose_type).collect();
+        assert_eq!(
+            units,
+            vec![DoseType::Mg, DoseType::Mcg, DoseType::Ml, DoseType::Unit]
+        );
+        assert!(
+            tracker
+                .medications
+                .iter()
+                .all(|m| m.form == MedicationForm::Unspecified)
+        );
+        assert_eq!(tracker.medications[0].pill_dose, 500.0);
+        assert_eq!(
+            tracker.records[0].one_time.as_ref().unwrap().dose_type,
+            DoseType::Ml
+        );
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn new_units_and_forms_survive_a_save_and_load_round_trip() {
+        let mut tracker = MedicationTracker::new();
+        let mut medication = Medication::new("Inhaler".to_string(), 2.0);
+        medication.dose_type = DoseType::Puff;
+        medication.form = MedicationForm::Inhaler;
+        tracker.medications.push(medication);
+        let mut insulin = Medication::new("Insulin".to_string(), 1.0);
+        insulin.dose_type = DoseType::Iu;
+        insulin.form = MedicationForm::Injection;
+        tracker.medications.push(insulin);
+
+        let json = serde_json::to_string(&tracker).unwrap();
+        let loaded: MedicationTracker = serde_json::from_str(&json).unwrap();
+        assert_eq!(loaded.medications[0].dose_type, DoseType::Puff);
+        assert_eq!(loaded.medications[0].form, MedicationForm::Inhaler);
+        assert_eq!(loaded.medications[1].dose_type, DoseType::Iu);
+        assert_eq!(loaded.medications[1].form, MedicationForm::Injection);
+    }
+
+    #[test]
+    fn future_generation_date_is_reset_so_the_day_rollover_runs() {
+        let mut tracker = MedicationTracker::new();
+        let today = chrono::Local::now().date_naive();
+        tracker.last_generation_date = Some(today + chrono::Days::new(30));
+        sanitize_tracker(&mut tracker);
+        assert_eq!(tracker.last_generation_date, None);
+
+        tracker.last_generation_date = Some(today);
+        sanitize_tracker(&mut tracker);
+        assert_eq!(tracker.last_generation_date, Some(today));
     }
 }

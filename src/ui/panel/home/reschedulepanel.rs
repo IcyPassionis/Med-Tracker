@@ -1,4 +1,5 @@
 use crate::application::states::medicationtracker::MedicationTracker;
+use crate::i18n::{t, tr};
 use crate::ui::macros::button_with_icon;
 use crate::ui::scale::text_px;
 use crate::ui::style;
@@ -54,13 +55,13 @@ impl ReschedulePanel {
         }
 
         let time_row = row![
-            text_input("HH", &self.hour)
+            text_input(&t("reschedule.hour_placeholder"), &self.hour)
                 .size(text_px(16.0))
                 .on_input(Message::HourChange)
                 .width(70)
                 .size(text_px(24.0)),
             text(":").size(text_px(24.0)),
-            text_input("MM", &self.minute)
+            text_input(&t("reschedule.minute_placeholder"), &self.minute)
                 .size(text_px(16.0))
                 .on_input(Message::MinuteChange)
                 .width(70)
@@ -70,7 +71,7 @@ impl ReschedulePanel {
         .align_y(iced::alignment::Vertical::Center);
 
         let header = row![
-            text("Reschedule").size(text_px(22.0)).width(Fill),
+            text(t("reschedule.title")).size(text_px(22.0)).width(Fill),
             button(button_with_icon!("icons/cross.png", 30, 10))
                 .style(style::time::button::overlay_close_button)
                 .padding(5)
@@ -79,7 +80,7 @@ impl ReschedulePanel {
         .align_y(iced::alignment::Vertical::Center);
 
         let done_button = button(
-            container(text("Done").size(text_px(16.0)))
+            container(text(t("reschedule.done")).size(text_px(16.0)))
                 .center_x(Fill)
                 .center_y(Fill),
         )
@@ -92,7 +93,7 @@ impl ReschedulePanel {
         let mut content = column![header, time_row].spacing(20);
 
         if self.record_ids.len() > 1 {
-            let count_text = format!("Rescheduling {} records", self.record_ids.len());
+            let count_text = tr("reschedule.count", &[&self.record_ids.len()]);
             content = content.push(text(count_text).size(text_px(13.0)).style(
                 |theme: &iced::Theme| iced::widget::text::Style {
                     color: Some(theme.extended_palette().background.weak.text),
@@ -177,11 +178,11 @@ impl ReschedulePanel {
         let hour: i32 = self.hour.parse().unwrap_or(-1);
         let minute: i32 = self.minute.parse().unwrap_or(-1);
         if !(0..=23).contains(&hour) {
-            self.warning = Some("Hour must be between 0 and 23.".into());
+            self.warning = Some(t("reschedule.hour_range"));
             return None;
         }
         if !(0..=59).contains(&minute) {
-            self.warning = Some("Minute must be between 0 and 59.".into());
+            self.warning = Some(t("reschedule.minute_range"));
             return None;
         }
         let hour = hour as u32;
@@ -198,8 +199,7 @@ impl ReschedulePanel {
                 .and_then(|dt| chrono::Local.from_local_datetime(&dt).earliest())
                 .map(|dt| dt.with_timezone(&Utc))
             else {
-                self.warning =
-                    Some("That time does not exist on this date (daylight saving change).".into());
+                self.warning = Some(t("reschedule.time_not_exists"));
                 return None;
             };
             updates.push((id.clone(), new_time));

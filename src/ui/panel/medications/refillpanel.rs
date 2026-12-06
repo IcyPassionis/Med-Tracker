@@ -1,4 +1,5 @@
 use crate::application::states::medicationtracker::MedicationTracker;
+use crate::i18n::t;
 use crate::ui::macros::button_with_icon;
 use crate::ui::scale::text_px;
 use crate::ui::style;
@@ -46,9 +47,7 @@ impl RefillPanel {
         self.medication_id.as_ref()?;
 
         let header = row![
-            text("How many pills you want to add?")
-                .size(text_px(18.0))
-                .width(Fill),
+            text(t("refill.question")).size(text_px(18.0)).width(Fill),
             button(button_with_icon!("icons/cross.png", 30, 10))
                 .style(style::time::button::overlay_close_button)
                 .padding(5)
@@ -56,14 +55,14 @@ impl RefillPanel {
         ]
         .align_y(alignment::Vertical::Center);
 
-        let pills_input = text_input("0", &self.pills_input)
+        let pills_input = text_input(&t("refill.pills_placeholder"), &self.pills_input)
             .size(text_px(16.0))
             .on_input(Message::PillsChange)
             .width(Fill)
             .size(text_px(24.0));
 
         let add_button = button(
-            container(text("Add").size(text_px(16.0)))
+            container(text(t("refill.add")).size(text_px(16.0)))
                 .center_x(Fill)
                 .center_y(Fill),
         )
@@ -114,7 +113,7 @@ impl RefillPanel {
                 let pills: f32 = match self.pills_input.trim().parse::<f32>() {
                     Ok(v) if v.is_finite() && v > 0.0 => v,
                     _ => {
-                        self.warning = Some("Enter a valid number of pills.".into());
+                        self.warning = Some(t("refill.invalid_pills"));
                         return None;
                     }
                 };

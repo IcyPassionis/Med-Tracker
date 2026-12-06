@@ -1,10 +1,14 @@
 use crate::application::medication::dosetype::DoseType;
 use crate::application::medication::medication::Medication;
+use crate::application::medication::medicationform::MedicationForm;
 use crate::application::medication::occurrencestatus::OccurrenceStatus;
 use crate::application::medication::periodtype::PeriodType;
 use crate::application::medication::schedule::Schedule;
 use crate::application::states::medicationtracker::MedicationTracker;
+use crate::i18n::{t, tr, weekday_min};
 use crate::ui::macros::button_with_icon;
+use crate::ui::panel::formpicker::form_tile_picker;
+use crate::ui::panel::pickers::dose_type_picker;
 use crate::ui::scale::text_px;
 use crate::ui::style;
 use crate::ui::style::time::container::overlay_panel_container;
@@ -14,7 +18,7 @@ use iced::Length::{Fill, FillPortion};
 use iced::widget::{
     Image, button, column, container, pick_list, row, scrollable, stack, text, text_input,
 };
-use iced::{self as ice, Background, Color, Element, Theme, alignment};
+use iced::{Element, Theme, alignment};
 
 #[derive(Debug, Clone)]
 pub enum Section {
@@ -39,6 +43,7 @@ pub struct MedicationAddPanel {
     medication_stock: String,
     medication_pill_dose: String,
     medication_dose_type: DoseType,
+    medication_form: MedicationForm,
     current_medication_id: Option<String>,
     editing_schedule_id: Option<String>,
     schedule_mode: ScheduleMode,
@@ -61,6 +66,7 @@ pub enum Message {
     MedicationStockChange(String),
     MedicationPillDoseChange(String),
     MedicationDoseTypeChange(DoseType),
+    MedicationFormChange(MedicationForm),
     AddMedication,
     OpenNewSchedule,
     EditSchedule(String),
@@ -87,6 +93,7 @@ impl MedicationAddPanel {
             medication_stock: String::new(),
             medication_pill_dose: String::new(),
             medication_dose_type: DoseType::Mg,
+            medication_form: MedicationForm::Unspecified,
             current_medication_id: None,
             editing_schedule_id: None,
             schedule_mode: ScheduleMode::Interval,
@@ -180,10 +187,17 @@ impl MedicationAddPanel {
                 }
             }
             Message::MedicationDoseTypeChange(v) => self.medication_dose_type = v,
+            Message::MedicationFormChange(form) => {
+                self.medication_form = form;
+                // Pre-select the form's usual unit; the user can still change it.
+                if let Some(unit) = form.default_unit() {
+                    self.medication_dose_type = unit;
+                }
+            }
             Message::AddMedication => {
                 let name = self.medication_name.trim().to_owned();
                 if name.is_empty() {
-                    self.medication_name_error = Some("Medication name cannot be empty.".into());
+                    self.medication_name_error = Some(t("med_add.name_empty"));
                     return;
                 }
                 let stock: f32 = if self.medication_stock.trim().is_empty() {
@@ -192,28 +206,28 @@ impl MedicationAddPanel {
                     match self.medication_stock.trim().parse::<f32>() {
                         Ok(stock) if stock.is_finite() && stock >= 0.0 => stock,
                         _ => {
-                            self.medication_error =
-                                Some("Stock must be zero or a positive number.".into());
+                            self.medication_error = Some(t("med_add.stock_invalid"));
                             return;
                         }
                     }
                 };
                 let pill_dose_input = self.medication_pill_dose.trim();
-                let pill_dose: f32 = if pill_dose_input.is_empty() {
-                    1.0
-                } else {
-                    match pill_dose_input.parse::<f32>() {
-                        Ok(pill_dose) if pill_dose.is_finite() && pill_dose > 0.0 => pill_dose,
-                        _ => {
-                            self.medication_error =
-                                Some("Pill dose must be greater than zero.".into());
-                            return;
+                let pill_dose: f32 =
+                    if self.medication_dose_type.is_stock_item() || pill_dose_input.is_empty() {
+                        1.0
+                    } else {
+                        match pill_dose_input.parse::<f32>() {
+                            Ok(pill_dose) if pill_dose.is_finite() && pill_dose > 0.0 => pill_dose,
+                            _ => {
+                                self.medication_error = Some(t("med_add.pill_dose_positive"));
+                                return;
+                            }
                         }
-                    }
-                };
+                    };
                 let mut medication = Medication::new(name, stock);
                 medication.pill_dose = pill_dose;
                 medication.dose_type = self.medication_dose_type;
+                medication.form = self.medication_form;
                 self.current_medication_id = Some(medication.id.clone());
                 state.medications.push(medication);
                 self.medication_name = String::new();
@@ -222,6 +236,7 @@ impl MedicationAddPanel {
                 self.medication_stock = String::new();
                 self.medication_pill_dose = String::new();
                 self.medication_dose_type = DoseType::Mg;
+                self.medication_form = MedicationForm::Unspecified;
                 self.section = Section::ScheduleList;
             }
             Message::OpenNewSchedule => {
@@ -303,32 +318,32 @@ impl MedicationAddPanel {
             }
             Message::SaveSchedule => {
                 let hour: u8 = if self.schedule_hour.is_empty() {
-                    self.schedule_error = Some("Hour is required.".into());
+                    self.schedule_error = Some(t("med_add.hour_required"));
                     return;
                 } else {
                     match self.schedule_hour.parse::<u8>() {
                         Ok(hour) if hour <= 23 => hour,
                         _ => {
-                            self.schedule_error = Some("Hour must be between 0 and 23.".into());
+                            self.schedule_error = Some(t("med_add.hour_range"));
                             return;
                         }
                     }
                 };
                 let minute: u8 = if self.schedule_minute.is_empty() {
-                    self.schedule_error = Some("Minute is required.".into());
+                    self.schedule_error = Some(t("med_add.minute_required"));
                     return;
                 } else {
                     match self.schedule_minute.parse::<u8>() {
                         Ok(minute) if minute <= 59 => minute,
                         _ => {
-                            self.schedule_error = Some("Minute must be between 0 and 59.".into());
+                            self.schedule_error = Some(t("med_add.minute_range"));
                             return;
                         }
                     }
                 };
                 let dose: f32 = self.schedule_dose.parse().unwrap_or(0.0);
                 if !dose.is_finite() || dose <= 0.0 {
-                    self.schedule_error = Some("Dose must be greater than zero.".into());
+                    self.schedule_error = Some(t("med_add.dose_positive"));
                     return;
                 }
                 let (period_type, period_time, week_day) = match self.schedule_mode {
@@ -339,8 +354,7 @@ impl MedicationAddPanel {
                             match self.schedule_period_time.parse::<u8>() {
                                 Ok(period_time) if period_time > 0 => period_time,
                                 _ => {
-                                    self.schedule_error =
-                                        Some("Repeat interval must be at least 1.".into());
+                                    self.schedule_error = Some(t("med_add.repeat_interval_min"));
                                     return;
                                 }
                             }
@@ -349,7 +363,7 @@ impl MedicationAddPanel {
                     }
                     ScheduleMode::Weekdays => {
                         if self.selected_weekdays.is_empty() {
-                            self.schedule_error = Some("Select at least one weekday.".into());
+                            self.schedule_error = Some(t("med_add.select_weekday"));
                             return;
                         }
                         (None, 1, Some(self.selected_weekdays.clone()))
@@ -390,6 +404,7 @@ impl MedicationAddPanel {
         self.medication_stock = String::new();
         self.medication_pill_dose = String::new();
         self.medication_dose_type = DoseType::Mg;
+        self.medication_form = MedicationForm::Unspecified;
         self.current_medication_id = None;
         self.reset_schedule_fields();
     }
@@ -410,16 +425,13 @@ impl MedicationAddPanel {
         container(column![])
             .width(Fill)
             .height(Fill)
-            .style(|_theme: &Theme| ice::widget::container::Style {
-                background: Some(Background::Color(Color::from_rgba(0.0, 0.0, 0.0, 0.3))),
-                ..Default::default()
-            })
+            .style(crate::ui::style::medications::container::backdrop)
             .into()
     }
 
     fn medication_overlay<'a>(&self) -> Element<'a, Message> {
         let header = row![
-            text("New Medication")
+            text(t("med_add.new_medication"))
                 .size(text_px(36.0))
                 .width(Fill)
                 .center(),
@@ -430,8 +442,8 @@ impl MedicationAddPanel {
         .align_y(alignment::Vertical::Center);
 
         let mut name_field = column![
-            text("Medication Name").size(text_px(16.0)),
-            text_input("Enter medication name...", &self.medication_name)
+            text(t("med_add.medication_name")).size(text_px(16.0)),
+            text_input(&t("med_add.name_placeholder"), &self.medication_name)
                 .size(text_px(16.0))
                 .on_input(Message::MedicationNameChange),
         ]
@@ -445,42 +457,50 @@ impl MedicationAddPanel {
         }
 
         let stock_field = column![
-            text("Stock").size(text_px(16.0)),
-            text_input("0", &self.medication_stock)
+            text(t("med_add.stock")).size(text_px(16.0)),
+            text_input(&t("med_add.stock_placeholder"), &self.medication_stock)
                 .size(text_px(16.0))
                 .on_input(Message::MedicationStockChange),
         ]
         .spacing(8)
         .width(FillPortion(1));
 
+        let form_field = column![
+            text(t("form.label")).size(text_px(16.0)),
+            form_tile_picker(self.medication_form, Message::MedicationFormChange),
+        ]
+        .spacing(8);
+
         let unit_field = column![
-            text("Unit Type").size(text_px(16.0)),
-            pick_list(
-                vec![DoseType::Mg, DoseType::Mcg, DoseType::Ml, DoseType::Unit],
-                Some(self.medication_dose_type),
-                Message::MedicationDoseTypeChange,
-            )
-            .text_size(text_px(16.0))
-            .width(Fill),
+            text(t("med_add.unit_type")).size(text_px(16.0)),
+            dose_type_picker(self.medication_dose_type, Message::MedicationDoseTypeChange),
         ]
         .spacing(8)
         .width(FillPortion(1));
 
         let pill_dose_field = column![
-            text("Pill Dose").size(text_px(16.0)),
-            text_input("1", &self.medication_pill_dose)
-                .size(text_px(16.0))
-                .on_input(Message::MedicationPillDoseChange),
+            text(t("med_add.pill_dose")).size(text_px(16.0)),
+            text_input(
+                &t("med_add.pill_dose_placeholder"),
+                &self.medication_pill_dose
+            )
+            .size(text_px(16.0))
+            .on_input(Message::MedicationPillDoseChange),
         ]
         .spacing(8)
         .width(FillPortion(1));
 
         let mut form = column![
             name_field,
+            form_field,
             row![stock_field, unit_field].spacing(20),
-            pill_dose_field,
         ]
         .spacing(20);
+        // Tablets, sachets, patches and suppositories are counted one by one,
+        // so "pill dose" does not apply to them.
+        if !self.medication_dose_type.is_stock_item() {
+            form = form.push(pill_dose_field);
+        }
         if let Some(error) = &self.medication_error {
             form = form.push(
                 text(error.clone())
@@ -492,14 +512,14 @@ impl MedicationAddPanel {
         }
 
         let add_btn = container(
-            button(text("Add").size(text_px(16.0)))
+            button(text(t("med_add.add")).size(text_px(16.0)))
                 .style(style::time::button::add_button)
                 .padding([15, 60])
                 .on_press(Message::AddMedication),
         )
         .center_x(Fill);
 
-        let form = scrollable(form).height(Fill);
+        let form = scrollable(form).spacing(10).height(Fill);
 
         let panel_content = column![header, form, add_btn]
             .spacing(20)
@@ -515,8 +535,8 @@ impl MedicationAddPanel {
     ) -> Element<'a, Message> {
         let header = row![
             column![
-                text("Add Schedule").size(text_px(32.0)),
-                text("Select an existing medication").size(text_px(14.0)),
+                text(t("med_add.add_schedule")).size(text_px(32.0)),
+                text(t("med_add.select_existing")).size(text_px(14.0)),
             ]
             .spacing(2)
             .width(Fill),
@@ -534,9 +554,9 @@ impl MedicationAddPanel {
 
         let mut rows = column![].spacing(8);
         if active.is_empty() {
-            rows = rows.push(text("No medications yet.").size(text_px(14.0)));
+            rows = rows.push(text(t("med_add.no_medications")).size(text_px(14.0)));
             rows = rows.push(
-                button(text("New Medication").size(text_px(16.0)))
+                button(text(t("med_add.new_medication")).size(text_px(16.0)))
                     .style(style::time::button::add_button)
                     .padding([12, 30])
                     .on_press(Message::Open),
@@ -546,7 +566,8 @@ impl MedicationAddPanel {
                 let id = medication.id.clone();
                 let label = column![
                     text(&medication.name).size(text_px(18.0)),
-                    text(format!("{} schedule(s)", medication.schedules.len())).size(text_px(13.0)),
+                    text(tr("med_add.schedule_count", &[&medication.schedules.len()]))
+                        .size(text_px(13.0)),
                 ]
                 .spacing(2);
                 rows = rows.push(
@@ -572,8 +593,8 @@ impl MedicationAddPanel {
             .current_medication_id
             .as_deref()
             .and_then(|id| tracker.medications.iter().find(|m| m.id == id))
-            .map(|m| m.name.as_str())
-            .unwrap_or("Medication");
+            .map(|m| m.name.clone())
+            .unwrap_or_else(|| t("med_add.medication_fallback"));
 
         let header = row![
             text(med_name).size(text_px(28.0)).width(Fill),
@@ -598,7 +619,7 @@ impl MedicationAddPanel {
             .unwrap_or_default();
 
         let schedule_list: Element<'a, Message> = if schedules.is_empty() {
-            container(text("No schedules yet").size(text_px(14.0)).center())
+            container(text(t("med_add.no_schedules")).size(text_px(14.0)).center())
                 .width(Fill)
                 .padding([20, 0])
                 .into()
@@ -608,8 +629,8 @@ impl MedicationAddPanel {
                 let time_str = format!("{:02}:{:02}", schedule.time[0], schedule.time[1]);
                 let dose_str = format!("{} {}", schedule.dose, dose_type_str);
                 let period_str = match &schedule.period_type {
-                    Some(pt) => format!("{}, every {} unit(s)", pt, schedule.period_time),
-                    None => String::from("Weekdays"),
+                    Some(pt) => tr("med_add.period_summary", &[pt, &schedule.period_time]),
+                    None => t("med_add.weekdays"),
                 };
                 let row_content = row![
                     text(time_str).size(text_px(16.0)).width(FillPortion(1)),
@@ -640,7 +661,7 @@ impl MedicationAddPanel {
         };
 
         let add_schedule_btn = container(
-            button(text("+ Add New Schedule").size(text_px(16.0)))
+            button(text(t("med_add.add_new_schedule")).size(text_px(16.0)))
                 .style(style::time::button::add_button)
                 .padding([12, 30])
                 .on_press(Message::OpenNewSchedule),
@@ -648,7 +669,7 @@ impl MedicationAddPanel {
         .center_x(Fill);
 
         let done_btn = container(
-            button(text("Done").size(text_px(16.0)))
+            button(text(t("med_add.done")).size(text_px(16.0)))
                 .style(style::time::button::add_button)
                 .padding([15, 60])
                 .on_press(Message::Done),
@@ -666,17 +687,17 @@ impl MedicationAddPanel {
     fn add_schedule_overlay<'a>(&self, tracker: &'a MedicationTracker) -> Element<'a, Message> {
         let is_editing = self.editing_schedule_id.is_some();
         let title = if is_editing {
-            "Edit Schedule"
+            t("med_add.edit_schedule_title")
         } else {
-            "New Schedule"
+            t("med_add.new_schedule_title")
         };
 
         let med_name = self
             .current_medication_id
             .as_deref()
             .and_then(|id| tracker.medications.iter().find(|m| m.id == id))
-            .map(|m| m.name.as_str())
-            .unwrap_or("Medication");
+            .map(|m| m.name.clone())
+            .unwrap_or_else(|| t("med_add.medication_fallback"));
 
         let header = row![
             column![
@@ -694,11 +715,11 @@ impl MedicationAddPanel {
         // Mode toggle
         let interval_active = self.schedule_mode == ScheduleMode::Interval;
         let mode_toggle = row![
-            button(text("Interval").size(text_px(16.0)))
+            button(text(t("med_add.interval")).size(text_px(16.0)))
                 .style(style::time::button::calendar_button(interval_active, false))
                 .padding([10, 20])
                 .on_press(Message::ScheduleModeChange(ScheduleMode::Interval)),
-            button(text("Weekdays").size(text_px(16.0)))
+            button(text(t("med_add.weekdays")).size(text_px(16.0)))
                 .style(style::time::button::calendar_button(
                     !interval_active,
                     false
@@ -711,8 +732,8 @@ impl MedicationAddPanel {
         // Time inputs (always shown)
         let time_row = row![
             column![
-                text("Hour").size(text_px(16.0)),
-                text_input("00", &self.schedule_hour)
+                text(t("med_add.hour")).size(text_px(16.0)),
+                text_input(&t("med_add.hour_placeholder"), &self.schedule_hour)
                     .size(text_px(16.0))
                     .on_input(Message::ScheduleHourChange),
             ]
@@ -720,8 +741,8 @@ impl MedicationAddPanel {
             .width(FillPortion(1)),
             text(":").size(text_px(24.0)),
             column![
-                text("Minute").size(text_px(16.0)),
-                text_input("00", &self.schedule_minute)
+                text(t("med_add.minute")).size(text_px(16.0)),
+                text_input(&t("med_add.minute_placeholder"), &self.schedule_minute)
                     .size(text_px(16.0))
                     .on_input(Message::ScheduleMinuteChange),
             ]
@@ -739,8 +760,8 @@ impl MedicationAddPanel {
             .unwrap_or_default();
 
         let mut dose_field = column![
-            text(format!("Dose ({})", dose_type_str)).size(text_px(16.0)),
-            text_input("1", &self.schedule_dose)
+            text(tr("med_add.dose_with_unit", &[&dose_type_str])).size(text_px(16.0)),
+            text_input(&t("med_add.dose_placeholder"), &self.schedule_dose)
                 .size(text_px(16.0))
                 .on_input(Message::ScheduleDoseChange),
         ]
@@ -756,14 +777,14 @@ impl MedicationAddPanel {
         // Interval-specific fields
         let interval_form: Element<'a, Message> = if interval_active {
             let period_label = match self.schedule_period_type {
-                PeriodType::Daily => "Every (days)",
-                PeriodType::Weekly => "Every (weeks)",
-                PeriodType::Monthly => "Every (months)",
-                PeriodType::Hourly => "Every (hours)",
+                PeriodType::Daily => t("med_add.every_days"),
+                PeriodType::Weekly => t("med_add.every_weeks"),
+                PeriodType::Monthly => t("med_add.every_months"),
+                PeriodType::Hourly => t("med_add.every_hours"),
             };
             column![
                 column![
-                    text("Repeats").size(text_px(16.0)),
+                    text(t("med_add.repeats")).size(text_px(16.0)),
                     pick_list(
                         vec![PeriodType::Daily, PeriodType::Weekly, PeriodType::Monthly],
                         Some(self.schedule_period_type),
@@ -775,26 +796,30 @@ impl MedicationAddPanel {
                 .spacing(8),
                 column![
                     text(period_label).size(text_px(16.0)),
-                    text_input("1", &self.schedule_period_time)
-                        .size(text_px(16.0))
-                        .on_input(Message::SchedulePeriodTimeChange),
+                    text_input(
+                        &t("med_add.period_time_placeholder"),
+                        &self.schedule_period_time
+                    )
+                    .size(text_px(16.0))
+                    .on_input(Message::SchedulePeriodTimeChange),
                 ]
                 .spacing(8),
             ]
             .spacing(20)
             .into()
         } else {
-            let days: [(Weekday, &str); 7] = [
-                (Weekday::Mon, "Mo"),
-                (Weekday::Tue, "Tu"),
-                (Weekday::Wed, "We"),
-                (Weekday::Thu, "Th"),
-                (Weekday::Fri, "Fr"),
-                (Weekday::Sat, "Sa"),
-                (Weekday::Sun, "Su"),
+            let days = [
+                Weekday::Mon,
+                Weekday::Tue,
+                Weekday::Wed,
+                Weekday::Thu,
+                Weekday::Fri,
+                Weekday::Sat,
+                Weekday::Sun,
             ];
             let mut weekday_row = row![].spacing(6);
-            for (day, label) in days {
+            for day in days {
+                let label = weekday_min(day);
                 let is_selected = self.selected_weekdays.contains(&day);
                 weekday_row = weekday_row.push(
                     button(text(label).size(text_px(16.0)).center())
@@ -808,11 +833,11 @@ impl MedicationAddPanel {
         };
 
         let save_btn = container(
-            button(if is_editing {
-                "Save Changes"
+            button(text(if is_editing {
+                t("med_add.save_changes")
             } else {
-                "Add Schedule"
-            })
+                t("med_add.add_schedule")
+            }))
             .style(style::time::button::add_button)
             .padding([15, 40])
             .on_press(Message::SaveSchedule),
@@ -824,6 +849,7 @@ impl MedicationAddPanel {
                 .spacing(20)
                 .width(Fill),
         )
+        .spacing(10)
         .height(Fill);
 
         let panel_content = column![header, form, save_btn]
@@ -879,6 +905,61 @@ mod tests {
         let schedule_id = schedule.id.clone();
         medication.schedules.push(schedule);
         (medication, schedule_id)
+    }
+
+    #[test]
+    fn choosing_a_form_preselects_its_unit_and_the_user_can_override_it() {
+        let mut panel = MedicationAddPanel::new();
+        let mut tracker = MedicationTracker::new();
+        panel.update(&mut tracker, Message::Open);
+
+        panel.update(
+            &mut tracker,
+            Message::MedicationFormChange(MedicationForm::Inhaler),
+        );
+        assert_eq!(panel.medication_dose_type, DoseType::Puff);
+
+        panel.update(
+            &mut tracker,
+            Message::MedicationDoseTypeChange(DoseType::Spray),
+        );
+        assert_eq!(panel.medication_dose_type, DoseType::Spray);
+        assert_eq!(panel.medication_form, MedicationForm::Inhaler);
+
+        // "Not specified" has no default unit, so it leaves the unit alone.
+        panel.update(
+            &mut tracker,
+            Message::MedicationFormChange(MedicationForm::Unspecified),
+        );
+        assert_eq!(panel.medication_dose_type, DoseType::Spray);
+    }
+
+    #[test]
+    fn added_medication_keeps_form_unit_and_forces_pill_dose_one_for_items() {
+        let mut panel = MedicationAddPanel::new();
+        let mut tracker = MedicationTracker::new();
+        panel.update(&mut tracker, Message::Open);
+        panel.update(
+            &mut tracker,
+            Message::MedicationNameChange("Aspirin".into()),
+        );
+        panel.update(
+            &mut tracker,
+            Message::MedicationFormChange(MedicationForm::Tablet),
+        );
+        // Stale value typed before switching to a counted item must not stick.
+        panel.update(
+            &mut tracker,
+            Message::MedicationPillDoseChange("500".into()),
+        );
+        panel.update(&mut tracker, Message::AddMedication);
+
+        let medication = &tracker.medications[0];
+        assert_eq!(medication.form, MedicationForm::Tablet);
+        assert_eq!(medication.dose_type, DoseType::Piece);
+        assert_eq!(medication.pill_dose, 1.0);
+        // The panel resets for the next medication.
+        assert_eq!(panel.medication_form, MedicationForm::Unspecified);
     }
 
     #[test]

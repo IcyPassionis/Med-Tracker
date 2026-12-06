@@ -7,6 +7,7 @@ use iced::widget::{
 use iced::{ContentFit, Element, Fill, Length, Theme, alignment};
 
 use crate::application::states::settings::{MAX_FONT_SIZE, MIN_FONT_SIZE, Settings};
+use crate::i18n::{t, tr};
 use crate::ui::style::button::bordered_button;
 use crate::ui::style::settings::button::category_button;
 use crate::ui::style::settings::container::{setting_row as setting_row_style, settings_surface};
@@ -16,6 +17,7 @@ pub struct Settingsui {
     section: Section,
     auto_startup_error: Option<String>,
     auto_startup_available: bool,
+    languages: Vec<crate::i18n::LanguageInfo>,
 }
 
 impl Settingsui {
@@ -24,6 +26,7 @@ impl Settingsui {
             section: Section::Main,
             auto_startup_error: None,
             auto_startup_available: true,
+            languages: crate::i18n::discover_languages(),
         }
     }
 
@@ -53,13 +56,16 @@ impl Settingsui {
         let category_grid = column![
             row![
                 category_card(
-                    "Language",
-                    settings.language.clone(),
+                    t("options.language"),
+                    self.languages
+                        .iter()
+                        .find(|info| info.id == settings.language)
+                        .map_or_else(|| settings.language.clone(), |info| info.name.clone()),
                     "icons/language.png",
                     Section::Language,
                 ),
                 category_card(
-                    "Appearance",
+                    t("options.appearance"),
                     theme_summary(settings),
                     "icons/paint.png",
                     Section::Theme,
@@ -69,13 +75,13 @@ impl Settingsui {
             .width(Fill),
             row![
                 category_card(
-                    "Sound",
+                    t("options.sound"),
                     sound_summary(settings),
                     sound_icon(settings),
                     Section::Sound,
                 ),
                 category_card(
-                    "System",
+                    t("options.system"),
                     system_summary(settings, self.auto_startup_available),
                     "icons/settings.png",
                     Section::System,
@@ -88,7 +94,7 @@ impl Settingsui {
         .width(Fill);
 
         centered_scrollable(
-            column![text("Options").size(text_px(30.0)), category_grid]
+            column![text(t("options.title")).size(text_px(30.0)), category_grid]
                 .spacing(24)
                 .width(Fill)
                 .align_x(alignment::Horizontal::Center),
@@ -96,20 +102,25 @@ impl Settingsui {
     }
 
     fn language_view<'a>(&self, settings: &'a Settings) -> Element<'a, Message> {
+        let selected = self
+            .languages
+            .iter()
+            .find(|info| info.id == settings.language)
+            .cloned();
         let language_selector = pick_list(
-            vec!["English".to_string()],
-            Some(settings.language.clone()),
-            Message::SelectLanguage,
+            self.languages.clone(),
+            selected,
+            |info: crate::i18n::LanguageInfo| Message::SelectLanguage(info.id),
         )
         .text_size(text_px(16.0))
         .width(Length::Fixed(220.0));
 
         self.detail_view(
-            "Language",
+            t("options.language"),
             "icons/language.png",
             column![setting_row(
-                "Language",
-                "Choose the application language.".to_string(),
+                t("options.language"),
+                t("options.language.description"),
                 language_selector.into(),
             )]
             .spacing(16),
@@ -128,7 +139,7 @@ impl Settingsui {
             )
             .step(1.0_f32)
             .width(Fill),
-            text(format!("{} px", settings.font_size))
+            text(tr("options.theme.px", &[&settings.font_size]))
                 .size(text_px(16.0))
                 .width(Length::Fixed(52.0)),
         ]
@@ -142,33 +153,33 @@ impl Settingsui {
         )
         .text_size(text_px(16.0))
         .width(Length::Fixed(260.0));
-        let gtk_button = button(text("Apply GTK Theme").size(text_px(16.0)))
+        let gtk_button = button(text(t("options.theme.apply_gtk")).size(text_px(16.0)))
             .style(bordered_button)
             .padding([10, 18])
             .on_press(Message::ApplyGtkTheme);
 
         self.detail_view(
-            "Appearance",
+            t("options.appearance"),
             "icons/paint.png",
             column![
                 setting_row(
-                    "Follow system theme",
-                    "Use the operating system's light or dark preference.".to_string(),
+                    t("options.theme.follow_system"),
+                    t("options.theme.follow_system.description"),
                     follow_system.into(),
                 ),
                 setting_row(
-                    "Text size",
-                    "Scale all text in the application. Changes apply immediately.".to_string(),
+                    t("options.theme.text_size"),
+                    t("options.theme.text_size.description"),
                     font_size.into(),
                 ),
                 setting_row(
-                    "Iced theme",
-                    "Choose one of Iced's built-in themes.".to_string(),
+                    t("options.theme.iced"),
+                    t("options.theme.iced.description"),
                     theme_selector.into(),
                 ),
                 setting_row(
-                    "GTK theme",
-                    "Read the current GTK theme colors and use them in Iced.".to_string(),
+                    t("options.theme.gtk"),
+                    t("options.theme.gtk.description"),
                     gtk_button.into(),
                 ),
             ]
@@ -181,9 +192,12 @@ impl Settingsui {
             slider(0.0..=1.0, settings.sound_volume, Message::SetVolume)
                 .step(0.01_f32)
                 .width(Fill),
-            text(format!("{:.0}%", settings.sound_volume * 100.0))
-                .size(text_px(16.0))
-                .width(Length::Fixed(52.0)),
+            text(tr(
+                "options.sound.percent",
+                &[&format!("{:.0}", settings.sound_volume * 100.0)]
+            ))
+            .size(text_px(16.0))
+            .width(Length::Fixed(52.0)),
         ]
         .spacing(16)
         .align_y(alignment::Vertical::Center)
@@ -194,28 +208,28 @@ impl Settingsui {
         let sound_path = Path::new(&settings.alarm_sound_path)
             .file_name()
             .and_then(|name| name.to_str())
-            .unwrap_or("Default alarm sound")
-            .to_string();
-        let choose_sound = button(text("Choose Sound File").size(text_px(16.0)))
+            .map(str::to_string)
+            .unwrap_or_else(|| t("options.sound.default_alarm"));
+        let choose_sound = button(text(t("options.sound.choose_file")).size(text_px(16.0)))
             .style(bordered_button)
             .padding([10, 18])
             .on_press(Message::ChooseSoundFile);
 
         self.detail_view(
-            "Sound",
+            t("options.sound"),
             sound_icon(settings),
             column![
                 setting_row(
-                    "Alarm sound",
-                    "Enable or disable alarm playback.".to_string(),
+                    t("options.sound.alarm_sound"),
+                    t("options.sound.alarm_sound.description"),
                     sound_enabled.into(),
                 ),
                 setting_row(
-                    "Volume",
-                    "Adjust the alarm volume.".to_string(),
+                    t("options.sound.volume"),
+                    t("options.sound.volume.description"),
                     volume.into(),
                 ),
-                setting_row("Current alarm sound", sound_path, choose_sound.into(),),
+                setting_row(t("options.sound.current"), sound_path, choose_sound.into(),),
             ]
             .spacing(16),
         )
@@ -232,8 +246,8 @@ impl Settingsui {
 
         let auto_startup_setting = if self.auto_startup_available {
             column![setting_row(
-                "Start with system",
-                "Launch Med-Tracker when you log in to your desktop.".to_string(),
+                t("options.system.start_with_system"),
+                t("options.system.start_with_system.description"),
                 toggler(settings.is_auto_startup)
                     .on_toggle(Message::ToggleAutoStartup)
                     .size(24)
@@ -242,9 +256,11 @@ impl Settingsui {
             .spacing(6)
         } else {
             column![setting_row(
-                "Start with system",
-                "Not available in the AppImage build. Use your desktop's autostart settings instead.".to_string(),
-                text("Unavailable").size(text_px(14.0)).into(),
+                t("options.system.start_with_system"),
+                t("options.system.unavailable.description"),
+                text(t("options.system.unavailable"))
+                    .size(text_px(14.0))
+                    .into(),
             )]
             .spacing(6)
         };
@@ -259,18 +275,18 @@ impl Settingsui {
         };
 
         self.detail_view(
-            "System",
+            t("options.system"),
             "icons/settings.png",
             column![
                 setting_row(
-                    "Minimize to tray icon",
-                    "Keep the application available from the system tray.".to_string(),
+                    t("options.system.minimize_to_tray"),
+                    t("options.system.minimize_to_tray.description"),
                     minimize_to_tray.into(),
                 ),
                 auto_startup_setting,
                 setting_row(
-                    "Alarm time",
-                    "Keep alarms active for this many minutes after the scheduled time. Set to 0 for infinity.".to_string(),
+                    t("options.system.alarm_time"),
+                    t("options.system.alarm_time.description"),
                     alarm_time.into(),
                 ),
             ]
@@ -280,7 +296,7 @@ impl Settingsui {
 
     fn detail_view<'a>(
         &self,
-        title: &'a str,
+        title: String,
         icon_path: &'a str,
         settings: impl Into<Element<'a, Message>>,
     ) -> Element<'a, Message> {
@@ -327,6 +343,10 @@ impl Settingsui {
     pub fn update(&mut self, settings: &mut Settings, message: Message) -> bool {
         match message {
             Message::OpenSection(section) => {
+                if section == Section::Language {
+                    // Pick up language files dropped in while the app was running.
+                    self.languages = crate::i18n::discover_languages();
+                }
                 self.section = section;
                 false
             }
@@ -335,7 +355,8 @@ impl Settingsui {
                 false
             }
             Message::SelectLanguage(language) => {
-                if settings.language == language {
+                // Keep the saved language unchanged when its file cannot be loaded.
+                if settings.language == language || !crate::i18n::set_language(&language) {
                     false
                 } else {
                     settings.language = language;
@@ -445,7 +466,7 @@ impl Settingsui {
 }
 
 fn setting_row<'a>(
-    label: &'a str,
+    label: String,
     description: String,
     control: Element<'a, Message>,
 ) -> Element<'a, Message> {
@@ -481,7 +502,7 @@ fn centered_scrollable<'a>(content: impl Into<Element<'a, Message>>) -> Element<
 }
 
 fn category_card<'a>(
-    title: &'a str,
+    title: String,
     summary: String,
     icon_path: &'a str,
     section: Section,
@@ -512,15 +533,18 @@ fn theme_summary(settings: &Settings) -> String {
     if settings.is_theme_changed {
         settings.theme.to_string()
     } else {
-        "System default".to_string()
+        t("options.theme.system_default")
     }
 }
 
 fn sound_summary(settings: &Settings) -> String {
     if settings.sound_enabled {
-        format!("Enabled - {:.0}%", settings.sound_volume * 100.0)
+        tr(
+            "options.sound.enabled_percent",
+            &[&format!("{:.0}", settings.sound_volume * 100.0)],
+        )
     } else {
-        "Disabled".to_string()
+        t("options.sound.disabled")
     }
 }
 
@@ -534,18 +558,18 @@ fn sound_icon(settings: &Settings) -> &'static str {
 
 fn system_summary(settings: &Settings, auto_startup_available: bool) -> String {
     let tray = if settings.is_minimize_to_tray {
-        "Tray on"
+        t("options.system.tray_on")
     } else {
-        "Tray off"
+        t("options.system.tray_off")
     };
     let startup = if !auto_startup_available {
-        "startup unavailable"
+        t("options.system.startup_unavailable")
     } else if settings.is_auto_startup {
-        "startup on"
+        t("options.system.startup_on")
     } else {
-        "startup off"
+        t("options.system.startup_off")
     };
-    format!("{tray} - {startup}")
+    tr("options.system.summary", &[&tray, &startup])
 }
 
 #[derive(Debug, Clone, PartialEq)]

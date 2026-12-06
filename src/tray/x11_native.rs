@@ -220,6 +220,10 @@ fn run_gtk_thread(controller: &'static Controller) {
     // entire call; C makes its own pixbuf copy before entering GTK's loop.
     let context = Box::new(CallbackContext { controller });
     let context = Box::into_raw(context);
+    // Menu labels are fixed when the GTK menu is built, so a language change
+    // shows in this tray menu after the next restart.
+    let show_label = std::ffi::CString::new(crate::i18n::t("tray.show")).unwrap_or_default();
+    let exit_label = std::ffi::CString::new(crate::i18n::t("tray.exit")).unwrap_or_default();
     #[cfg(target_os = "linux")]
     let _result = unsafe {
         med_tracker_x11_tray_run(
@@ -229,6 +233,8 @@ fn run_gtk_thread(controller: &'static Controller) {
             width as i32,
             height as i32,
             (width * 4) as i32,
+            show_label.as_ptr(),
+            exit_label.as_ptr(),
         )
     };
     #[cfg(not(target_os = "linux"))]
@@ -322,6 +328,8 @@ unsafe extern "C" {
         width: i32,
         height: i32,
         stride: i32,
+        show_label: *const std::ffi::c_char,
+        exit_label: *const std::ffi::c_char,
     ) -> i32;
     fn med_tracker_x11_tray_set_enabled(enabled: i32, generation: u64);
     fn med_tracker_x11_tray_query_state(generation: u64);

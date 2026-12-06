@@ -71,18 +71,20 @@ rm -rf "$APPDIR"
 install -d \
   "$APPDIR/usr/bin/icons" \
   "$APPDIR/usr/bin/audio" \
+  "$APPDIR/usr/bin/translations" \
   "$APPDIR/usr/share/applications" \
   "$APPDIR/usr/share/icons/hicolor/512x512/apps" \
   "$APPDIR/usr/share/icons/hicolor/scalable/apps" \
   "$APPDIR/usr/share/licenses/$APP"
 
-# startup::use_resource_root() resolves icons/ and audio/ next to the
+# startup::use_resource_root() resolves icons/, audio/ and translations/ next to the
 # executable, so mirror the .deb bundle layout inside usr/bin.
 install -m755 "$BINARY" "$APPDIR/usr/bin/Med-Tracker"
 strip --strip-unneeded "$APPDIR/usr/bin/Med-Tracker"
 ln -s Med-Tracker "$APPDIR/usr/bin/$APP"
 install -m644 icons/*.png icons/*.svg "$APPDIR/usr/bin/icons/"
 install -m644 audio/*.wav "$APPDIR/usr/bin/audio/"
+install -m644 translations/*.json "$APPDIR/usr/bin/translations/"
 
 install -m644 packaging/med-tracker.desktop "$APPDIR/usr/share/applications/$APP.desktop"
 install -m644 packaging/med-tracker.desktop "$APPDIR/$APP.desktop"

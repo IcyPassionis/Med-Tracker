@@ -26,7 +26,7 @@ prepare() {
   cp -a "${startdir}/Cargo.toml" "${startdir}/Cargo.lock" \
     "${startdir}/build.rs" "${startdir}/native" \
     "${startdir}/LICENSE" "${startdir}/src" "${startdir}/icons" \
-    "${startdir}/audio" "${startdir}/.cargo" "${startdir}/packaging" \
+    "${startdir}/audio" "${startdir}/translations" "${startdir}/.cargo" "${startdir}/packaging" \
     "${srcdir}/med-tracker/"
   cd "${srcdir}/med-tracker"
   cargo fetch --locked
@@ -47,10 +47,11 @@ package() {
   cd "${srcdir}/med-tracker"
   install -Dm755 target/release/Med-Tracker "${pkgdir}/usr/lib/med-tracker/Med-Tracker"
   install -d "${pkgdir}/usr/bin" "${pkgdir}/usr/lib/med-tracker/icons" \
-    "${pkgdir}/usr/lib/med-tracker/audio"
+    "${pkgdir}/usr/lib/med-tracker/audio" "${pkgdir}/usr/lib/med-tracker/translations"
   ln -s /usr/lib/med-tracker/Med-Tracker "${pkgdir}/usr/bin/med-tracker"
   install -m644 icons/*.png icons/*.svg "${pkgdir}/usr/lib/med-tracker/icons/"
   install -m644 audio/*.wav "${pkgdir}/usr/lib/med-tracker/audio/"
+  install -m644 translations/*.json "${pkgdir}/usr/lib/med-tracker/translations/"
   install -Dm644 icons/med-tracker.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/med-tracker.svg"
   install -Dm644 packaging/med-tracker.desktop "${pkgdir}/usr/share/applications/med-tracker.desktop"
   install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"

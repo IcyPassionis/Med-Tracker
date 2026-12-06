@@ -1,5 +1,6 @@
 use crate::application::medication::record::Record;
 use crate::application::states::medicationtracker::MedicationTracker;
+use crate::i18n::{t, tr};
 use crate::ui::macros::button_with_icon;
 use crate::ui::panel::home::reschedulepanel::ReschedulePanel;
 use crate::ui::scale::text_px;
@@ -32,7 +33,7 @@ impl AlarmUI {
             .collect();
 
         let inner = if records.is_empty() {
-            column![text("No alarms").size(text_px(16.0))].into()
+            column![text(t("alarm.no_alarms")).size(text_px(16.0))].into()
         } else if records.len() == 1 {
             self.single_record_content(tracker, records[0])
         } else {
@@ -67,27 +68,29 @@ impl AlarmUI {
     ) -> Element<'a, Message> {
         let (med_name, dose_text, record_label) = if let Some(data) = &record.one_time {
             (
-                data.name.as_str(),
+                data.name.clone(),
                 format!("{} {}", data.dose, data.dose_type),
-                "One-Time Record",
+                t("alarm.one_time_record"),
             )
         } else {
             let medication = tracker
                 .medications
                 .iter()
                 .find(|m| m.id == record.medication_id);
-            let med_name = medication.map(|m| m.name.as_str()).unwrap_or("Unknown");
+            let med_name = medication
+                .map(|m| m.name.clone())
+                .unwrap_or_else(|| t("alarm.unknown"));
             let schedule = medication
                 .and_then(|med| med.schedules.iter().find(|s| s.id == record.schedule_id));
             let dose = schedule.map(|s| s.dose).unwrap_or(0.0);
-            (med_name, format!("{} mg", dose), "Medication")
+            (med_name, format!("{} mg", dose), t("alarm.medication"))
         };
         let time = record
             .time
             .with_timezone(&Local)
             .format("%H:%M")
             .to_string();
-        let schedule_time_text = format!("{} - {}", time, record_label);
+        let schedule_time_text = tr("alarm.schedule_time", &[&time, &record_label]);
         column![
             container(
                 row![
@@ -123,7 +126,7 @@ impl AlarmUI {
             container("").height(Length::Fill),
             column![
                 button(
-                    container(text("Take Medication").size(text_px(16.0)))
+                    container(text(t("alarm.take_medication")).size(text_px(16.0)))
                         .center_x(Length::Fill)
                         .center_y(Length::Fill)
                 )
@@ -132,7 +135,7 @@ impl AlarmUI {
                 .height(Length::FillPortion(1))
                 .on_press(Message::MarkTaken(record.id.clone())),
                 button(
-                    container(text("Skipped").size(text_px(16.0)))
+                    container(text(t("status.skipped")).size(text_px(16.0)))
                         .center_x(Length::Fill)
                         .center_y(Length::Fill)
                 )
@@ -142,7 +145,7 @@ impl AlarmUI {
                 .on_press(Message::MarkSkipped(record.id.clone())),
                 container(
                     button(
-                        container(text("Reschedule").size(text_px(16.0)))
+                        container(text(t("alarm.reschedule")).size(text_px(16.0)))
                             .center_x(Length::Fill)
                             .center_y(Length::Fill)
                     )
@@ -174,19 +177,20 @@ impl AlarmUI {
                 .with_timezone(&Local)
                 .format("%H:%M")
                 .to_string();
-            format!("{} - Medication", time)
+            let label = t("alarm.medication");
+            tr("alarm.schedule_time", &[&time, &label])
         } else {
-            String::from("Medication")
+            t("alarm.medication")
         };
         let count = records.len();
-        let header_text = format!("{} Medications", count);
+        let header_text = tr("alarm.count_medications", &[&count]);
         let record_ids: Vec<String> = records.iter().map(|record| record.id.clone()).collect();
         let all_muted = records.iter().all(|record| record.is_muted);
         let mut records_list = column![].spacing(20);
         for record in records {
             let (med_name, dose_text) = if let Some(data) = &record.one_time {
                 (
-                    data.name.as_str(),
+                    data.name.clone(),
                     format!("{} {}", data.dose, data.dose_type),
                 )
             } else {
@@ -194,7 +198,9 @@ impl AlarmUI {
                     .medications
                     .iter()
                     .find(|m| m.id == record.medication_id);
-                let med_name = medication.map(|m| m.name.as_str()).unwrap_or("Unknown");
+                let med_name = medication
+                    .map(|m| m.name.clone())
+                    .unwrap_or_else(|| t("alarm.unknown"));
                 let schedule = medication
                     .and_then(|med| med.schedules.iter().find(|s| s.id == record.schedule_id));
                 let dose = schedule.map(|s| s.dose).unwrap_or(0.0);
@@ -210,7 +216,7 @@ impl AlarmUI {
                     Space::new().width(Length::Fill),
                     row![
                         button(
-                            container(text("Take Now").size(text_px(16.0)))
+                            container(text(t("alarm.take_now")).size(text_px(16.0)))
                                 .center_x(Length::Fill)
                                 .center_y(Length::Fill)
                                 .padding(10)
@@ -219,7 +225,7 @@ impl AlarmUI {
                         .width(Length::Shrink)
                         .on_press(Message::MarkTaken(record.id.clone())),
                         button(
-                            container(text("Skip").size(text_px(16.0)))
+                            container(text(t("alarm.skip")).size(text_px(16.0)))
                                 .center_x(Length::Fill)
                                 .center_y(Length::Fill)
                                 .padding(10)
@@ -228,7 +234,7 @@ impl AlarmUI {
                         .width(Length::Shrink)
                         .on_press(Message::MarkSkipped(record.id.clone())),
                         button(
-                            container(text("Reschedule").size(text_px(16.0)))
+                            container(text(t("alarm.reschedule")).size(text_px(16.0)))
                                 .center_x(Length::Fill)
                                 .center_y(Length::Fill)
                                 .padding(10)
@@ -284,18 +290,23 @@ impl AlarmUI {
                 }),
             scrollable(records_list).height(Length::Fill),
             row![
-                button(container(text("Take all").size(text_px(16.0))).center_x(Length::Fill))
-                    .style(alarm_take_button)
-                    .width(Length::Fill)
-                    .padding(12)
-                    .on_press(Message::MarkAllTaken(record_ids.clone())),
-                button(container(text("Skip all").size(text_px(16.0))).center_x(Length::Fill))
-                    .style(alarm_action_button)
-                    .width(Length::Fill)
-                    .padding(12)
-                    .on_press(Message::MarkAllSkipped(record_ids.clone())),
                 button(
-                    container(text("Reschedule all").size(text_px(16.0))).center_x(Length::Fill)
+                    container(text(t("alarm.take_all")).size(text_px(16.0))).center_x(Length::Fill)
+                )
+                .style(alarm_take_button)
+                .width(Length::Fill)
+                .padding(12)
+                .on_press(Message::MarkAllTaken(record_ids.clone())),
+                button(
+                    container(text(t("alarm.skip_all")).size(text_px(16.0))).center_x(Length::Fill)
+                )
+                .style(alarm_action_button)
+                .width(Length::Fill)
+                .padding(12)
+                .on_press(Message::MarkAllSkipped(record_ids.clone())),
+                button(
+                    container(text(t("alarm.reschedule_all")).size(text_px(16.0)))
+                        .center_x(Length::Fill)
                 )
                 .style(alarm_action_button)
                 .width(Length::Fill)

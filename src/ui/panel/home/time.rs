@@ -1,7 +1,9 @@
 use crate::application::medication::dosetype::DoseType;
+use crate::application::medication::medicationform::MedicationForm;
 use crate::application::medication::occurrencestatus::OccurrenceStatus;
 use crate::application::medication::record::Record;
 use crate::application::states::medicationtracker::MedicationTracker;
+use crate::i18n::{t, tr};
 use crate::ui::macros::{self, button_with_icon};
 use crate::ui::panel::medicationadd;
 use crate::ui::scale::text_px;
@@ -303,34 +305,41 @@ impl TimeUI {
                             .height(42)
                             .into()
                     }
-                    OccurrenceStatus::Pending => column![].width(42).height(42).into(),
+                    OccurrenceStatus::Pending => container(
+                        Image::new(self.record_form(tracker, record).icon_path())
+                            .content_fit(ContentFit::Cover)
+                            .width(30)
+                            .height(30),
+                    )
+                    .width(42)
+                    .height(42)
+                    .center_x(42)
+                    .center_y(42)
+                    .into(),
                 };
                 let status_container = container(status_icon).style(record_status_container);
                 let status_text = match &record.occurrence_status {
                     OccurrenceStatus::Taken { taken_at } => {
                         let local_time = taken_at.with_timezone(&Local);
                         let record_date = record.time.with_timezone(&Local).date_naive();
-                        if local_time.date_naive() == record_date {
-                            format!(
-                                "Taken at {:02}:{:02}",
-                                local_time.hour(),
-                                local_time.minute()
-                            )
+                        let taken_at_text = if local_time.date_naive() == record_date {
+                            format!("{:02}:{:02}", local_time.hour(), local_time.minute())
                         } else {
-                            format!("Taken at {}", local_time.format("%d-%m-%Y %H:%M"))
-                        }
+                            local_time.format("%d-%m-%Y %H:%M").to_string()
+                        };
+                        tr("home.taken_at", &[&taken_at_text])
                     }
-                    OccurrenceStatus::Skipped { reason: None } => String::from("Skipped"),
+                    OccurrenceStatus::Skipped { reason: None } => t("status.skipped"),
                     OccurrenceStatus::Skipped { reason: Some(r) } => r.clone(),
                     OccurrenceStatus::Pending | OccurrenceStatus::Missed => {
                         if is_one_time {
-                            format!("{} {}", dose, dose_type)
+                            tr("home.dose", &[&dose, &dose_type])
                         } else {
                             match tracker.days_left(&record.medication_id) {
                                 Some(days) => {
-                                    format!("{} {} · {} days left", dose, dose_type, days)
+                                    tr("home.dose_days_left", &[&dose, &dose_type, &days])
                                 }
-                                None => format!("{} {}", dose, dose_type),
+                                None => tr("home.dose", &[&dose, &dose_type]),
                             }
                         }
                     }
@@ -399,15 +408,30 @@ impl TimeUI {
 
     fn add_panel<'a>(&self) -> Element<'a, Message> {
         container(
-            button(macros::button_with_icon_text!("Add Med", "icons/plus.png"))
-                .style(style::time::button::add_button)
-                .padding([20, 100])
-                .on_press(Message::OpenAddChoice),
+            button(macros::button_with_icon_text!(
+                t("home.add_med"),
+                "icons/plus.png"
+            ))
+            .style(style::time::button::add_button)
+            .padding([20, 100])
+            .on_press(Message::OpenAddChoice),
         )
         .center_x(Fill)
         .height(Shrink)
         .padding(Padding::new(0.0).bottom(20))
         .into()
+    }
+
+    fn record_form(&self, tracker: &MedicationTracker, record: &Record) -> MedicationForm {
+        if record.is_one_time() {
+            return MedicationForm::Unspecified;
+        }
+        tracker
+            .medications
+            .iter()
+            .find(|medication| medication.id == record.medication_id)
+            .map(|medication| medication.form)
+            .unwrap_or_default()
     }
 
     fn record_details<'a>(
@@ -434,7 +458,7 @@ impl TimeUI {
 
     fn add_choice_overlay(&self, tracker: &MedicationTracker) -> Element<'_, Message> {
         let header = row![
-            text("Add Record").size(text_px(28.0)).width(Fill),
+            text(t("home.add_record")).size(text_px(28.0)).width(Fill),
             button(button_with_icon!("icons/cross.png", 30, 10))
                 .style(style::time::button::overlay_close_button)
                 .padding(5)
@@ -443,7 +467,7 @@ impl TimeUI {
         .align_y(alignment::Vertical::Center);
 
         let mut options = column![
-            button(container(text("New Medication").size(text_px(16.0))).center_x(Fill))
+            button(container(text(t("home.new_medication")).size(text_px(16.0))).center_x(Fill))
                 .style(style::time::button::add_button)
                 .padding([15, 30])
                 .width(Fill)
@@ -458,7 +482,8 @@ impl TimeUI {
         {
             options = options.push(
                 button(
-                    container(text("Add Schedule to Existing").size(text_px(16.0))).center_x(Fill),
+                    container(text(t("home.add_schedule_existing")).size(text_px(16.0)))
+                        .center_x(Fill),
                 )
                 .style(style::time::button::add_button)
                 .padding([15, 30])
@@ -468,7 +493,7 @@ impl TimeUI {
         }
 
         options = options.push(
-            button(container(text("One-Time Record").size(text_px(16.0))).center_x(Fill))
+            button(container(text(t("home.one_time_record")).size(text_px(16.0))).center_x(Fill))
                 .style(style::time::button::add_button)
                 .padding([15, 30])
                 .width(Fill)
@@ -493,13 +518,13 @@ impl TimeUI {
 
         let panel = container(
             column![
-                text("Are you sure?").size(text_px(20.0)),
+                text(t("home.are_you_sure")).size(text_px(20.0)),
                 row![
-                    button(text("No").size(text_px(16.0)))
+                    button(text(t("home.no")).size(text_px(16.0)))
                         .style(style::time::button::add_button)
                         .padding([12, 30])
                         .on_press(Message::CancelDelete),
-                    button(text("Yes").size(text_px(16.0)))
+                    button(text(t("home.yes")).size(text_px(16.0)))
                         .style(style::time::button::add_button)
                         .padding([12, 30])
                         .on_press(Message::ConfirmDelete(id)),
@@ -534,15 +559,7 @@ impl TimeUI {
         let days_forward = 30i64;
         for i in -days_back..=days_forward {
             let date = today + Duration::days(i);
-            let weekday = match date.weekday() {
-                chrono::Weekday::Mon => "Mon",
-                chrono::Weekday::Tue => "Tue",
-                chrono::Weekday::Wed => "Wed",
-                chrono::Weekday::Thu => "Thu",
-                chrono::Weekday::Fri => "Fri",
-                chrono::Weekday::Sat => "Sat",
-                chrono::Weekday::Sun => "Sun",
-            };
+            let weekday = crate::i18n::weekday_short(date.weekday());
             let day_month = format!("{}/{}", date.day(), date.month());
             let label = column![
                 text(weekday).size(text_px(16.0)).center(),

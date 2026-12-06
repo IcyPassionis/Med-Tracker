@@ -114,6 +114,7 @@ pub fn load_settings() -> Option<Settings> {
         Ok(settings) => Some(settings.into_runtime()),
         Err(e) => {
             eprintln!("Failed to parse {}: {e}", path.display());
+            super::load::warn_after_backup(&path);
             None
         }
     }

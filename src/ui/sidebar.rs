@@ -4,6 +4,7 @@ use iced::{self as ice, Background, Element, Fill, Length, alignment};
 
 use crate::application::message::Message;
 use crate::application::panel::Panel;
+use crate::i18n::t;
 use crate::ui::macros;
 use crate::ui::style::button::navbar_button;
 use crate::ui::style::color::lighten;
@@ -23,18 +24,21 @@ pub fn side_bar(current_panel: &Panel) -> Element<'static, Message> {
                 })
                 .height(Length::Fixed(80.0))
                 .width(Fill),
-            button(macros::button_with_icon_text!("Home", "icons/home.png"))
-                .style(navbar_button)
-                .padding(0)
-                .on_press_maybe(if is_alarm {
-                    None
-                } else {
-                    Some(Message::OpenTime)
-                })
-                .height(Length::FillPortion(1))
-                .width(Fill),
             button(macros::button_with_icon_text!(
-                "Calendar",
+                t("sidebar.home"),
+                "icons/home.png"
+            ))
+            .style(navbar_button)
+            .padding(0)
+            .on_press_maybe(if is_alarm {
+                None
+            } else {
+                Some(Message::OpenTime)
+            })
+            .height(Length::FillPortion(1))
+            .width(Fill),
+            button(macros::button_with_icon_text!(
+                t("sidebar.calendar"),
                 "icons/calendar.png"
             ))
             .style(navbar_button)
@@ -47,7 +51,7 @@ pub fn side_bar(current_panel: &Panel) -> Element<'static, Message> {
             .height(Length::FillPortion(1))
             .width(Fill),
             button(macros::button_with_icon_text!(
-                "Medications",
+                t("sidebar.medications"),
                 "icons/pill.png"
             ))
             .style(navbar_button)
@@ -60,7 +64,7 @@ pub fn side_bar(current_panel: &Panel) -> Element<'static, Message> {
             .height(Length::FillPortion(1))
             .width(Fill),
             button(macros::button_with_icon_text!(
-                "Settings",
+                t("sidebar.settings"),
                 "icons/settings.png"
             ))
             .style(navbar_button)

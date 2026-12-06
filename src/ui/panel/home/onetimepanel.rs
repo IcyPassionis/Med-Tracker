@@ -1,6 +1,8 @@
 use crate::application::medication::dosetype::DoseType;
 use crate::application::states::medicationtracker::MedicationTracker;
+use crate::i18n::{t, tr};
 use crate::ui::macros::button_with_icon;
+use crate::ui::panel::pickers::dose_type_picker;
 use crate::ui::scale::text_px;
 use crate::ui::style;
 use crate::ui::style::medications::container::backdrop;
@@ -19,7 +21,7 @@ pub enum NameChoice {
 impl std::fmt::Display for NameChoice {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::New => write!(formatter, "Create New"),
+            Self::New => write!(formatter, "{}", t("onetime.create_new")),
             Self::Existing { label, .. } => write!(formatter, "{label}"),
         }
     }
@@ -152,7 +154,7 @@ impl OneTimeRecordPanel {
             Message::SetAlarm => self.create_record(tracker, selected_date, false),
             Message::TakeNow => {
                 if selected_date != Local::now().date_naive() {
-                    self.warning = Some("Take Now is available only for today.".into());
+                    self.warning = Some(t("onetime.take_now_today_only"));
                     false
                 } else {
                     self.create_record(tracker, selected_date, true)
@@ -169,14 +171,14 @@ impl OneTimeRecordPanel {
     ) -> bool {
         let name = self.name.trim();
         if name.is_empty() {
-            self.warning = Some("Name cannot be empty.".into());
+            self.warning = Some(t("onetime.name_empty"));
             return false;
         }
 
         let dose = match self.dose.parse::<f32>() {
             Ok(dose) if dose.is_finite() && dose > 0.0 => dose,
             _ => {
-                self.warning = Some("Dose must be greater than zero.".into());
+                self.warning = Some(t("onetime.dose_positive"));
                 return false;
             }
         };
@@ -184,14 +186,14 @@ impl OneTimeRecordPanel {
         let hour = match self.hour.parse::<u32>() {
             Ok(hour) if hour <= 23 => hour,
             _ => {
-                self.warning = Some("Hour must be between 0 and 23.".into());
+                self.warning = Some(t("onetime.hour_range"));
                 return false;
             }
         };
         let minute = match self.minute.parse::<u32>() {
             Ok(minute) if minute <= 59 => minute,
             _ => {
-                self.warning = Some("Minute must be between 0 and 59.".into());
+                self.warning = Some(t("onetime.minute_range"));
                 return false;
             }
         };
@@ -200,7 +202,7 @@ impl OneTimeRecordPanel {
             .and_hms_opt(hour, minute, 0)
             .and_then(|datetime| Local.from_local_datetime(&datetime).single())
         else {
-            self.warning = Some("That local time is not available.".into());
+            self.warning = Some(t("onetime.local_time_unavailable"));
             return false;
         };
         let record_time = local_datetime.with_timezone(&Utc);
@@ -234,7 +236,7 @@ impl OneTimeRecordPanel {
         selected_date: NaiveDate,
     ) -> Element<'a, Message> {
         let header = row![
-            text("One-Time Record").size(text_px(32.0)).width(Fill),
+            text(t("onetime.title")).size(text_px(32.0)).width(Fill),
             button(button_with_icon!("icons/cross.png", 30, 10))
                 .on_press(Message::Close)
                 .style(style::time::button::overlay_close_button)
@@ -243,8 +245,8 @@ impl OneTimeRecordPanel {
 
         let name_field: Element<'a, Message> = if tracker.medications.is_empty() {
             column![
-                text("Name").size(text_px(16.0)),
-                text_input("Enter record name...", &self.name)
+                text(t("onetime.name")).size(text_px(16.0)),
+                text_input(&t("onetime.name_placeholder"), &self.name)
                     .size(text_px(16.0))
                     .on_input(Message::NameChange),
             ]
@@ -259,14 +261,14 @@ impl OneTimeRecordPanel {
                     .map(|medication| NameChoice::Existing {
                         id: medication.id.clone(),
                         label: if medication.is_archived {
-                            format!("{} (archived)", medication.name)
+                            tr("onetime.archived_name", &[&medication.name])
                         } else {
                             medication.name.clone()
                         },
                     }),
             );
             let mut field = column![
-                text("Name").size(text_px(16.0)),
+                text(t("onetime.name")).size(text_px(16.0)),
                 pick_list(
                     choices,
                     Some(self.selected_name.clone()),
@@ -278,20 +280,20 @@ impl OneTimeRecordPanel {
             .spacing(8);
             if matches!(self.selected_name, NameChoice::New) {
                 field = field.push(
-                    text_input("Enter record name...", &self.name)
+                    text_input(&t("onetime.name_placeholder"), &self.name)
                         .size(text_px(16.0))
                         .on_input(Message::NameChange),
                 );
             } else {
-                field =
-                    field.push(text(format!("Recording for {}", self.name)).size(text_px(14.0)));
+                field = field
+                    .push(text(tr("onetime.recording_for", &[&self.name])).size(text_px(14.0)));
             }
             field.into()
         };
 
         let dose_field = column![
-            text("Dose").size(text_px(16.0)),
-            text_input("1", &self.dose)
+            text(t("onetime.dose")).size(text_px(16.0)),
+            text_input(&t("onetime.dose_placeholder"), &self.dose)
                 .size(text_px(16.0))
                 .on_input(Message::DoseChange),
         ]
@@ -299,22 +301,16 @@ impl OneTimeRecordPanel {
         .width(FillPortion(1));
 
         let dose_type_field = column![
-            text("Unit Type").size(text_px(16.0)),
-            pick_list(
-                vec![DoseType::Mg, DoseType::Mcg, DoseType::Ml, DoseType::Unit],
-                Some(self.dose_type),
-                Message::DoseTypeChange,
-            )
-            .text_size(text_px(16.0))
-            .width(Fill),
+            text(t("onetime.unit_type")).size(text_px(16.0)),
+            dose_type_picker(self.dose_type, Message::DoseTypeChange),
         ]
         .spacing(8)
         .width(FillPortion(1));
 
         let time_row = row![
             column![
-                text("Hour").size(text_px(16.0)),
-                text_input("HH", &self.hour)
+                text(t("onetime.hour")).size(text_px(16.0)),
+                text_input(&t("onetime.hour_placeholder"), &self.hour)
                     .size(text_px(16.0))
                     .on_input(Message::HourChange)
                     .size(text_px(20.0)),
@@ -323,8 +319,8 @@ impl OneTimeRecordPanel {
             .width(FillPortion(1)),
             text(":").size(text_px(24.0)),
             column![
-                text("Minute").size(text_px(16.0)),
-                text_input("MM", &self.minute)
+                text(t("onetime.minute")).size(text_px(16.0)),
+                text_input(&t("onetime.minute_placeholder"), &self.minute)
                     .size(text_px(16.0))
                     .on_input(Message::MinuteChange)
                     .size(text_px(20.0)),
@@ -338,7 +334,7 @@ impl OneTimeRecordPanel {
         let mut form = column![
             name_field,
             row![dose_field, dose_type_field].spacing(20),
-            text(format!("Date: {}", selected_date.format("%d-%m-%Y"))).size(text_px(16.0)),
+            text(tr("onetime.date", &[&selected_date.format("%d-%m-%Y")])).size(text_px(16.0)),
             time_row,
         ]
         .spacing(20);
@@ -351,14 +347,14 @@ impl OneTimeRecordPanel {
             }));
         }
 
-        let take_now = button(text("Take Now").size(text_px(16.0)))
+        let take_now = button(text(t("onetime.take_now")).size(text_px(16.0)))
             .style(style::time::button::add_button)
             .padding([15, 30])
             .on_press_maybe(
                 (selected_date == Local::now().date_naive()).then_some(Message::TakeNow),
             );
         let buttons = row![
-            button(text("Set Alarm").size(text_px(16.0)))
+            button(text(t("onetime.set_alarm")).size(text_px(16.0)))
                 .style(style::time::button::add_button)
                 .padding([15, 30])
                 .on_press(Message::SetAlarm),

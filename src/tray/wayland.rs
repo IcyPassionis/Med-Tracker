@@ -1,4 +1,5 @@
 use crate::application::message::Message;
+use crate::i18n::{t, tr};
 use crate::tray::backend::{TrayBackend, TrayEvent};
 use iced::Subscription;
 use iced::futures::sink::SinkExt;
@@ -60,7 +61,7 @@ impl ksni::Tray for StatusNotifierTray {
         };
         vec![
             StandardItem {
-                label: "Show Application".into(),
+                label: t("tray.show"),
                 activate: Box::new(move |_| {
                     show_tray.send(TrayEvent::Show);
                 }),
@@ -69,7 +70,7 @@ impl ksni::Tray for StatusNotifierTray {
             .into(),
             ksni::MenuItem::Separator,
             StandardItem {
-                label: "Exit".into(),
+                label: t("tray.exit"),
                 activate: Box::new(move |_| {
                     quit_tray.send(TrayEvent::Exit);
                 }),
@@ -80,8 +81,10 @@ impl ksni::Tray for StatusNotifierTray {
     }
 
     fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
-        self.send(TrayEvent::Failed(format!(
-            "Status notifier went offline: {reason:?}"
+        let reason = format!("{reason:?}");
+        self.send(TrayEvent::Failed(tr(
+            "tray.status_notifier_offline",
+            &[&reason],
         )));
         false
     }

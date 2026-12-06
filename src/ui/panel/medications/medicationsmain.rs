@@ -1,4 +1,5 @@
 use crate::application::states::medicationtracker::MedicationTracker;
+use crate::i18n::{t, tr};
 use crate::ui::macros::{button_with_icon, button_with_icon_text};
 use crate::ui::panel::medicationadd;
 use crate::ui::panel::medications::{editpanel, refillpanel};
@@ -154,10 +155,13 @@ impl Record {
 
     fn add_medication_button<'a>(&self) -> Element<'a, Message> {
         container(
-            button(button_with_icon_text!("Add Medication", "icons/plus.png"))
-                .style(style::time::button::add_button)
-                .padding([12, 30])
-                .on_press(Message::OpenAdd),
+            button(button_with_icon_text!(
+                t("meds.add_medication"),
+                "icons/plus.png"
+            ))
+            .style(style::time::button::add_button)
+            .padding([12, 30])
+            .on_press(Message::OpenAdd),
         )
         .width(Fill)
         .center_x(Fill)
@@ -167,10 +171,10 @@ impl Record {
 
     fn archived_toggle<'a>(&self, archived_count: usize) -> Element<'a, Message> {
         let (label, icon) = if self.show_archived {
-            ("Back to Medications".to_string(), "icons/arrow-back-up.png")
+            (t("meds.back_to_medications"), "icons/arrow-back-up.png")
         } else {
             (
-                format!("Archived Medications ({archived_count})"),
+                tr("meds.archived_medications", &[&archived_count]),
                 "icons/archive.png",
             )
         };
@@ -196,7 +200,7 @@ impl Record {
             .filter(|med| med.is_archived == self.show_archived)
         {
             let pill_placeholder = container(
-                Image::new("icons/pill.png")
+                Image::new(med.form.icon_path())
                     .content_fit(ContentFit::Cover)
                     .width(32)
                     .height(32),
@@ -209,7 +213,11 @@ impl Record {
 
             let mut info = column![
                 text(&med.name).size(text_px(20.0)),
-                text(format!("{} {}", med.stock, med.dose_type)).size(text_px(14.0)),
+                text(tr(
+                    "meds.stock_line",
+                    &[&med.stock, &med.stock_unit_label()]
+                ))
+                .size(text_px(14.0)),
             ]
             .spacing(4)
             .width(Fill);
@@ -217,11 +225,11 @@ impl Record {
             if !med.is_archived
                 && let Some(days) = tracker.days_left(&med.id)
             {
-                info = info.push(text(format!("{} days left", days)).size(text_px(14.0)));
+                info = info.push(text(tr("meds.days_left", &[&days])).size(text_px(14.0)));
             }
 
             if med.is_archived {
-                info = info.push(text("Archived").size(text_px(14.0)));
+                info = info.push(text(t("meds.archived")).size(text_px(14.0)));
             }
 
             let archive_btn = button(button_with_icon!("icons/archive.png", 20, 0))
@@ -270,9 +278,9 @@ impl Record {
 
         if is_empty {
             let message = if self.show_archived {
-                "No archived medications."
+                t("meds.no_archived")
             } else {
-                "No medications added yet."
+                t("meds.no_medications")
             };
             container(text(message).size(text_px(16.0)))
                 .width(Fill)
@@ -303,16 +311,16 @@ impl Record {
     fn confirm_delete_overlay<'a>(&self) -> Element<'a, Message> {
         let panel = container(
             column![
-                text("Delete medication?").size(text_px(20.0)),
-                text("This will also delete this medication's history. Use Archive instead if you want to keep it.")
+                text(t("meds.delete_question")).size(text_px(20.0)),
+                text(t("meds.delete_description"))
                     .size(text_px(13.0))
                     .width(360),
                 row![
-                    button(text("Cancel").size(text_px(16.0)))
+                    button(text(t("meds.cancel")).size(text_px(16.0)))
                         .style(style::time::button::add_button)
                         .padding([12, 30])
                         .on_press(Message::CancelDelete),
-                    button(text("Delete").size(text_px(16.0)))
+                    button(text(t("meds.delete")).size(text_px(16.0)))
                         .style(style::time::button::add_button)
                         .padding([12, 30])
                         .on_press(Message::ConfirmDelete),
@@ -337,16 +345,16 @@ impl Record {
     fn confirm_archive_overlay<'a>(&self) -> Element<'a, Message> {
         let panel = container(
             column![
-                text("Archive medication?").size(text_px(20.0)),
-                text("Future records will be removed. Today's and past records will be kept.")
+                text(t("meds.archive_question")).size(text_px(20.0)),
+                text(t("meds.archive_description"))
                     .size(text_px(13.0))
                     .width(360),
                 row![
-                    button(text("Cancel").size(text_px(16.0)))
+                    button(text(t("meds.cancel")).size(text_px(16.0)))
                         .style(style::time::button::add_button)
                         .padding([12, 30])
                         .on_press(Message::CancelArchive),
-                    button(text("Archive").size(text_px(16.0)))
+                    button(text(t("meds.archive")).size(text_px(16.0)))
                         .style(style::time::button::add_button)
                         .padding([12, 30])
                         .on_press(Message::ConfirmArchive),
@@ -371,16 +379,16 @@ impl Record {
     fn confirm_unarchive_overlay<'a>(&self) -> Element<'a, Message> {
         let panel = container(
             column![
-                text("Restore medication?").size(text_px(20.0)),
-                text("Future records will be generated again. Today's and past records are not changed.")
+                text(t("meds.restore_question")).size(text_px(20.0)),
+                text(t("meds.restore_description"))
                     .size(text_px(13.0))
                     .width(360),
                 row![
-                    button(text("Cancel").size(text_px(16.0)))
+                    button(text(t("meds.cancel")).size(text_px(16.0)))
                         .style(style::time::button::add_button)
                         .padding([12, 30])
                         .on_press(Message::CancelUnarchive),
-                    button(text("Restore").size(text_px(16.0)))
+                    button(text(t("meds.restore")).size(text_px(16.0)))
                         .style(style::time::button::add_button)
                         .padding([12, 30])
                         .on_press(Message::ConfirmUnarchive),
