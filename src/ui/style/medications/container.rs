@@ -1,17 +1,11 @@
 use iced::widget::container::Style;
 use iced::{Background, Border, Color, Shadow, Theme, Vector};
 
+/// 52×52 Manage-Meds card chip. It has no status, so it takes the neutral role,
+/// identical to a Pending Home chip.
 pub fn form_icon_container(theme: &Theme) -> Style {
-    let palette = theme.extended_palette();
-    Style {
-        background: Some(Background::Color(palette.background.base.color)),
-        border: Border {
-            color: palette.background.strong.color,
-            width: 1.0,
-            radius: 10.0.into(),
-        },
-        ..Default::default()
-    }
+    let role = theme.extended_palette().background.strong.color;
+    crate::ui::style::container::chip(theme, role)
 }
 
 pub fn backdrop(_theme: &Theme) -> Style {

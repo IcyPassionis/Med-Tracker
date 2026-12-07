@@ -9,9 +9,7 @@ use crate::ui::panel::medicationadd;
 use crate::ui::scale::text_px;
 use crate::ui::style;
 use crate::ui::style::medications::container::backdrop;
-use crate::ui::style::time::container::{
-    record_form_container, record_status_container, schedule_container,
-};
+use crate::ui::style::time::container::{ChipState, record_chip_container, schedule_container};
 use chrono::{Datelike, Duration, Local, NaiveDate, Timelike};
 use iced::Length::{Fill, FillPortion, Shrink};
 use iced::widget::operation;
@@ -336,14 +334,14 @@ impl TimeUI {
                     .center_y(42)
                     .into(),
                 };
-                let is_pending = matches!(record.occurrence_status, OccurrenceStatus::Pending);
-                let status_container = container(status_icon).style(move |theme| {
-                    if is_pending {
-                        record_form_container(theme)
-                    } else {
-                        record_status_container(theme)
-                    }
-                });
+                let chip_state = match &record.occurrence_status {
+                    OccurrenceStatus::Pending => ChipState::Pending,
+                    OccurrenceStatus::Taken { .. } => ChipState::Taken,
+                    OccurrenceStatus::Skipped { .. } => ChipState::Skipped,
+                    OccurrenceStatus::Missed => ChipState::Missed,
+                };
+                let status_container =
+                    container(status_icon).style(record_chip_container(chip_state));
                 let status_text = match &record.occurrence_status {
                     OccurrenceStatus::Taken { taken_at } => {
                         let local_time = taken_at.with_timezone(&Local);

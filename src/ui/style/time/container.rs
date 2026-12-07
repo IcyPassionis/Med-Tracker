@@ -25,42 +25,27 @@ pub fn overlay_panel_container(theme: &Theme) -> Style {
     }
 }
 
-pub fn record_status_container(theme: &Theme) -> Style {
-    let palette = theme.extended_palette();
-    Style {
-        background: Some(Background::Color(palette.secondary.strong.color)),
-        border: Border {
-            color: Color::TRANSPARENT,
-            width: 0.0,
-            radius: ice::border::Radius {
-                top_left: 10.0,
-                top_right: 10.0,
-                bottom_left: 10.0,
-                bottom_right: 10.0,
-            },
-        },
-        ..Default::default()
-    }
+/// Which state a Home record chip shows. Keeps this style module free of
+/// application types; the Home view maps `OccurrenceStatus` onto it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ChipState {
+    Pending,
+    Taken,
+    Skipped,
+    Missed,
 }
 
-/// Pending records: the chip holds the medication-form glyph instead of a status
-/// mark. `background.base` keeps the white glyph at 16.4:1; `secondary.strong`
-/// only reaches 3.4:1 (see .docs/090/contrast/SPEC.md).
-pub fn record_form_container(theme: &Theme) -> Style {
-    let palette = theme.extended_palette();
-    Style {
-        background: Some(Background::Color(palette.background.base.color)),
-        border: Border {
-            color: palette.background.strong.color,
-            width: 1.0,
-            radius: ice::border::Radius {
-                top_left: 10.0,
-                top_right: 10.0,
-                bottom_left: 10.0,
-                bottom_right: 10.0,
-            },
-        },
-        ..Default::default()
+/// Home record chip: neutral rim, fill tinted by the state's palette role.
+pub fn record_chip_container(state: ChipState) -> impl Fn(&Theme) -> Style {
+    move |theme| {
+        let p = theme.extended_palette();
+        let role = match state {
+            ChipState::Pending => p.background.strong.color,
+            ChipState::Taken => p.success.base.color,
+            ChipState::Skipped => p.warning.base.color,
+            ChipState::Missed => p.danger.base.color,
+        };
+        crate::ui::style::container::chip(theme, role)
     }
 }
 
