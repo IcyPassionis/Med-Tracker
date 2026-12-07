@@ -5,7 +5,7 @@ use crate::application::{
     states::medicationtracker::MedicationTracker,
 };
 use crate::update::generate_records::generate_future_records;
-use chrono::{Datelike, Local, Utc};
+use chrono::{DateTime, Local, Utc};
 
 pub fn update_time(_state: &App) -> Subscription<Message> {
     time::every(time::Duration::from_secs(30)).map(|_| Message::TimeCheck)
@@ -28,29 +28,30 @@ pub fn check_medication_schedule(
     tracker: &MedicationTracker,
     alarm_time_minutes: u32,
 ) -> Vec<String> {
-    let now = Utc::now();
-    let today = Local::now().date_naive();
-    let mut alarming_records = Vec::new();
-    for record in &tracker.records {
-        let is_pending = matches!(record.occurrence_status, OccurrenceStatus::Pending);
-        if !is_pending {
-            continue;
-        }
-        let record_date = record.time.with_timezone(&Local).date_naive();
-        let is_today = record_date.year() == today.year()
-            && record_date.month() == today.month()
-            && record_date.day() == today.day();
-        if !is_today {
-            continue;
-        }
-        let diff = now.signed_duration_since(record.time);
-        let elapsed = diff.num_minutes();
-        if elapsed >= 0 && (alarm_time_minutes == 0 || elapsed <= alarm_time_minutes as i64) {
-            alarming_records.push(record.id.clone());
-        }
-    }
+    alarming_records_at(tracker, alarm_time_minutes, Utc::now())
+}
 
-    alarming_records
+/// Pending records alarm when due and still inside the alarm window, measured
+/// in elapsed time so a dose keeps alarming across midnight. Records older
+/// than yesterday (local date) never alarm; for `alarm_time_minutes == 0`
+/// (infinite window) that is the only bound.
+fn alarming_records_at(
+    tracker: &MedicationTracker,
+    alarm_time_minutes: u32,
+    now: DateTime<Utc>,
+) -> Vec<String> {
+    let oldest_date = now.with_timezone(&Local).date_naive() - chrono::Days::new(1);
+    tracker
+        .records
+        .iter()
+        .filter(|record| matches!(record.occurrence_status, OccurrenceStatus::Pending))
+        .filter(|record| record.time.with_timezone(&Local).date_naive() >= oldest_date)
+        .filter(|record| {
+            let elapsed = now.signed_duration_since(record.time).num_minutes();
+            elapsed >= 0 && (alarm_time_minutes == 0 || elapsed <= alarm_time_minutes as i64)
+        })
+        .map(|record| record.id.clone())
+        .collect()
 }
 
 #[cfg(test)]
@@ -81,5 +82,50 @@ mod tests {
         assert!(!check_medication_schedule(&tracker, 15).contains(&record_id));
         assert!(check_medication_schedule(&tracker, 30).contains(&record_id));
         assert!(check_medication_schedule(&tracker, 0).contains(&record_id));
+    }
+
+    fn local_utc(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
+        use chrono::TimeZone;
+        Local
+            .with_ymd_and_hms(y, m, d, h, min, 0)
+            .earliest()
+            .unwrap()
+            .with_timezone(&Utc)
+    }
+
+    fn tracker_with_dose(time: DateTime<Utc>) -> (MedicationTracker, String) {
+        let mut tracker = MedicationTracker::new();
+        let id = tracker.insert_one_time_record("Late dose".into(), 1.0, DoseType::Mg, time);
+        (tracker, id)
+    }
+
+    #[test]
+    fn dose_before_midnight_still_alarms_after_midnight() {
+        let (tracker, id) = tracker_with_dose(local_utc(2026, 6, 10, 23, 55));
+        let now = local_utc(2026, 6, 11, 0, 5);
+        assert!(alarming_records_at(&tracker, 15, now).contains(&id));
+    }
+
+    #[test]
+    fn dose_before_midnight_stops_alarming_when_window_ends() {
+        let (tracker, id) = tracker_with_dose(local_utc(2026, 6, 10, 23, 55));
+        let now = local_utc(2026, 6, 11, 0, 20);
+        assert!(!alarming_records_at(&tracker, 15, now).contains(&id));
+    }
+
+    #[test]
+    fn infinite_window_is_bounded_to_yesterday_and_today() {
+        let now = local_utc(2026, 6, 11, 0, 5);
+        let (tracker, yesterday) = tracker_with_dose(local_utc(2026, 6, 10, 8, 0));
+        assert!(alarming_records_at(&tracker, 0, now).contains(&yesterday));
+        let (tracker, old) = tracker_with_dose(local_utc(2026, 6, 9, 23, 59));
+        assert!(!alarming_records_at(&tracker, 0, now).contains(&old));
+    }
+
+    #[test]
+    fn future_record_does_not_alarm() {
+        let now = local_utc(2026, 6, 11, 0, 5);
+        let (tracker, id) = tracker_with_dose(local_utc(2026, 6, 11, 0, 10));
+        assert!(!alarming_records_at(&tracker, 15, now).contains(&id));
     }
 }
