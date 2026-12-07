@@ -3,7 +3,7 @@
 BUILDDIR="${startdir}/.makepkg"
 
 pkgname=med-tracker
-pkgver=0.8.6
+pkgver=0.9.0
 pkgrel=1
 pkgdesc='Desktop medication tracker with schedules, reminders and tray support'
 arch=('x86_64')
