@@ -9,7 +9,9 @@ use crate::ui::panel::medicationadd;
 use crate::ui::scale::text_px;
 use crate::ui::style;
 use crate::ui::style::medications::container::backdrop;
-use crate::ui::style::time::container::{record_status_container, schedule_container};
+use crate::ui::style::time::container::{
+    record_form_container, record_status_container, schedule_container,
+};
 use chrono::{Datelike, Duration, Local, NaiveDate, Timelike};
 use iced::Length::{Fill, FillPortion, Shrink};
 use iced::widget::operation;
@@ -308,8 +310,8 @@ impl TimeUI {
                     OccurrenceStatus::Pending => container(
                         Image::new(self.record_form(tracker, record).icon_path())
                             .content_fit(ContentFit::Cover)
-                            .width(30)
-                            .height(30),
+                            .width(32)
+                            .height(32),
                     )
                     .width(42)
                     .height(42)
@@ -317,7 +319,14 @@ impl TimeUI {
                     .center_y(42)
                     .into(),
                 };
-                let status_container = container(status_icon).style(record_status_container);
+                let is_pending = matches!(record.occurrence_status, OccurrenceStatus::Pending);
+                let status_container = container(status_icon).style(move |theme| {
+                    if is_pending {
+                        record_form_container(theme)
+                    } else {
+                        record_status_container(theme)
+                    }
+                });
                 let status_text = match &record.occurrence_status {
                     OccurrenceStatus::Taken { taken_at } => {
                         let local_time = taken_at.with_timezone(&Local);

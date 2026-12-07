@@ -209,7 +209,7 @@ impl Record {
             .height(52)
             .center_x(52)
             .center_y(52)
-            .style(med_container::pill_icon_container);
+            .style(med_container::form_icon_container);
 
             let mut info = column![
                 text(&med.name).size(text_px(20.0)),

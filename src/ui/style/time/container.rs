@@ -42,6 +42,28 @@ pub fn record_status_container(theme: &Theme) -> Style {
         ..Default::default()
     }
 }
+
+/// Pending records: the chip holds the medication-form glyph instead of a status
+/// mark. `background.base` keeps the white glyph at 16.4:1; `secondary.strong`
+/// only reaches 3.4:1 (see .docs/090/contrast/SPEC.md).
+pub fn record_form_container(theme: &Theme) -> Style {
+    let palette = theme.extended_palette();
+    Style {
+        background: Some(Background::Color(palette.background.base.color)),
+        border: Border {
+            color: palette.background.strong.color,
+            width: 1.0,
+            radius: ice::border::Radius {
+                top_left: 10.0,
+                top_right: 10.0,
+                bottom_left: 10.0,
+                bottom_right: 10.0,
+            },
+        },
+        ..Default::default()
+    }
+}
+
 pub fn schedule_container(theme: &Theme) -> Style {
     let palette = theme.extended_palette();
     Style {

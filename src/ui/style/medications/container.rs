@@ -1,13 +1,14 @@
 use iced::widget::container::Style;
 use iced::{Background, Border, Color, Shadow, Theme, Vector};
 
-pub fn pill_icon_container(theme: &Theme) -> Style {
+pub fn form_icon_container(theme: &Theme) -> Style {
     let palette = theme.extended_palette();
     Style {
-        background: Some(Background::Color(palette.secondary.strong.color)),
+        background: Some(Background::Color(palette.background.base.color)),
         border: Border {
+            color: palette.background.strong.color,
+            width: 1.0,
             radius: 10.0.into(),
-            ..Default::default()
         },
         ..Default::default()
     }
