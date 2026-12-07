@@ -158,8 +158,8 @@ fn new() -> (App, Task<Message>) {
         }
     };
 
-    let scroll_task = if app.uistate.timeui.needs_scroll_to_today {
-        Task::done(Message::Time(home::time::Message::ScrollToToday))
+    let scroll_task = if app.uistate.timeui.needs_strip_center {
+        Task::done(Message::Time(home::time::Message::CenterStrip))
     } else {
         Task::none()
     };
@@ -315,6 +315,18 @@ fn handle_tray_event(
 }
 
 fn update(state: &mut App, message: Message) -> Task<Message> {
+    let was_home = state.state.panel == Panel::Time;
+    let task = update_inner(state, message);
+    if !was_home && state.state.panel == Panel::Time {
+        // Home was re-entered (sidebar, calendar day, alarm closed): its date
+        // strip lost its scroll offset while hidden, so re-center it.
+        let center = state.uistate.timeui.enter_home().map(Message::Time);
+        return Task::batch([task, center]);
+    }
+    task
+}
+
+fn update_inner(state: &mut App, message: Message) -> Task<Message> {
     match message {
         Message::TimeCheck => {
             let old_date = state.medicationtracker.last_generation_date;

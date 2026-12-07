@@ -25,7 +25,11 @@ pub struct TimeUI {
     reschedule_panel: super::reschedulepanel::ReschedulePanel,
     taken_panel: super::takenpanel::TakenPanel,
     calendar_scroll_id: Id,
-    pub needs_scroll_to_today: bool,
+    pub needs_strip_center: bool,
+    /// Day the date strip is built around (`STRIP_DAYS_BACK`/`FORWARD` either
+    /// side). Clicking a day in the strip does not move it, so the strip does
+    /// not shift under the user; Home re-entry resets it to the selected day.
+    strip_anchor: NaiveDate,
     add_choice_open: bool,
     pending_delete_id: Option<String>,
 }
@@ -39,7 +43,8 @@ impl TimeUI {
             reschedule_panel: super::reschedulepanel::ReschedulePanel::new(),
             taken_panel: super::takenpanel::TakenPanel::new(),
             calendar_scroll_id: Id::unique(),
-            needs_scroll_to_today: true,
+            needs_strip_center: true,
+            strip_anchor: Local::now().date_naive(),
             add_choice_open: false,
             pending_delete_id: None,
         }
@@ -205,16 +210,9 @@ impl TimeUI {
                 }
                 Task::none()
             }
-            Message::ScrollToToday => {
-                self.needs_scroll_to_today = false;
-                let relative_x = 30.0 / 61.0;
-                operation::snap_to(
-                    self.calendar_scroll_id.clone(),
-                    scrollable::RelativeOffset {
-                        x: Some(relative_x),
-                        y: Some(0.0),
-                    },
-                )
+            Message::CenterStrip => {
+                self.needs_strip_center = false;
+                self.center_strip_task()
             }
             Message::ScrollCalendarLeft => operation::scroll_by(
                 self.calendar_scroll_id.clone(),
@@ -237,6 +235,25 @@ impl TimeUI {
 
     pub fn select_date(&mut self, date: NaiveDate) {
         self.selected_date = date;
+    }
+
+    /// Called whenever Home becomes the visible panel again. The strip's scroll
+    /// offset lives in the widget tree and is lost when another panel is shown,
+    /// so rebuild the strip around the selected day and scroll back to it.
+    pub fn enter_home(&mut self) -> Task<Message> {
+        self.strip_anchor = self.selected_date;
+        self.needs_strip_center = false;
+        self.center_strip_task()
+    }
+
+    fn center_strip_task(&self) -> Task<Message> {
+        operation::snap_to(
+            self.calendar_scroll_id.clone(),
+            scrollable::RelativeOffset {
+                x: Some(strip_center_offset()),
+                y: Some(0.0),
+            },
+        )
     }
 
     fn main_part<'a>(&self, tracker: &'a MedicationTracker) -> Element<'a, Message> {
@@ -564,10 +581,7 @@ impl TimeUI {
     fn calendar_part<'a>(&self) -> Element<'a, Message> {
         let today = Local::now().date_naive();
         let mut days = row![].spacing(8);
-        let days_back = 30i64;
-        let days_forward = 30i64;
-        for i in -days_back..=days_forward {
-            let date = today + Duration::days(i);
+        for date in strip_dates(self.strip_anchor, STRIP_DAYS_BACK, STRIP_DAYS_FORWARD) {
             let weekday = crate::i18n::weekday_short(date.weekday());
             let day_month = format!("{}/{}", date.day(), date.month());
             let label = column![
@@ -631,9 +645,27 @@ pub enum Message {
     MarkTakenToggle(String),
     Reschedule(super::reschedulepanel::Message),
     ToggleSound(Vec<String>),
-    ScrollToToday,
+    CenterStrip,
     ScrollCalendarLeft,
     ScrollCalendarRight,
+}
+
+/// Days shown before and after the anchor day in the Home date strip.
+const STRIP_DAYS_BACK: i64 = 30;
+const STRIP_DAYS_FORWARD: i64 = 30;
+
+/// Dates of the strip: `back` days before `anchor` through `forward` days after
+/// it, one per calendar day (chrono handles month, year and leap-day edges).
+fn strip_dates(anchor: NaiveDate, back: i64, forward: i64) -> Vec<NaiveDate> {
+    (-back..=forward)
+        .map(|offset| anchor + Duration::days(offset))
+        .collect()
+}
+
+/// Relative scroll offset that puts the anchor day (index `STRIP_DAYS_BACK`)
+/// in the middle of the strip.
+fn strip_center_offset() -> f32 {
+    STRIP_DAYS_BACK as f32 / (STRIP_DAYS_BACK + STRIP_DAYS_FORWARD + 1) as f32
 }
 
 fn mute_icon(is_muted: bool) -> &'static str {
@@ -641,5 +673,77 @@ fn mute_icon(is_muted: bool) -> &'static str {
         "icons/soundoff.png"
     } else {
         "icons/soundon.png"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    }
+
+    #[test]
+    fn strip_is_centered_on_anchor_with_consecutive_days() {
+        let dates = strip_dates(d(2026, 12, 7), 30, 30);
+        assert_eq!(dates.len(), 61);
+        assert_eq!(dates[30], d(2026, 12, 7));
+        assert_eq!(dates[0], d(2026, 11, 7));
+        assert_eq!(dates[60], d(2027, 1, 6));
+        assert!(dates.windows(2).all(|w| w[1] - w[0] == Duration::days(1)));
+    }
+
+    #[test]
+    fn strip_crosses_month_and_year_edges() {
+        // 31 Jan -> Feb, Dec -> Jan with the year change.
+        let jan = strip_dates(d(2026, 1, 31), 2, 2);
+        assert_eq!(
+            jan,
+            vec![
+                d(2026, 1, 29),
+                d(2026, 1, 30),
+                d(2026, 1, 31),
+                d(2026, 2, 1),
+                d(2026, 2, 2)
+            ]
+        );
+        let dec = strip_dates(d(2026, 12, 31), 1, 1);
+        assert_eq!(dec, vec![d(2026, 12, 30), d(2026, 12, 31), d(2027, 1, 1)]);
+        let new_year = strip_dates(d(2027, 1, 1), 1, 1);
+        assert_eq!(new_year[0], d(2026, 12, 31));
+    }
+
+    #[test]
+    fn strip_handles_leap_day() {
+        let leap = strip_dates(d(2028, 2, 29), 1, 1);
+        assert_eq!(leap, vec![d(2028, 2, 28), d(2028, 2, 29), d(2028, 3, 1)]);
+        let common = strip_dates(d(2027, 2, 28), 1, 1);
+        assert_eq!(common, vec![d(2027, 2, 27), d(2027, 2, 28), d(2027, 3, 1)]);
+    }
+
+    #[test]
+    fn first_and_last_day_of_month_are_in_their_own_strip() {
+        for anchor in [d(2026, 12, 1), d(2026, 12, 31), d(2028, 2, 29)] {
+            let dates = strip_dates(anchor, STRIP_DAYS_BACK, STRIP_DAYS_FORWARD);
+            assert_eq!(dates[STRIP_DAYS_BACK as usize], anchor);
+            assert_eq!(dates.iter().filter(|date| **date == anchor).count(), 1);
+        }
+    }
+
+    #[test]
+    fn center_offset_points_at_anchor_index() {
+        let total = (STRIP_DAYS_BACK + STRIP_DAYS_FORWARD + 1) as f32;
+        let index = strip_center_offset() * total;
+        assert!((index - STRIP_DAYS_BACK as f32).abs() < 1e-3);
+    }
+
+    #[test]
+    fn enter_home_anchors_strip_on_selected_day() {
+        let mut ui = TimeUI::new();
+        ui.select_date(d(2030, 3, 15));
+        let _ = ui.enter_home();
+        assert_eq!(ui.strip_anchor, d(2030, 3, 15));
+        assert!(!ui.needs_strip_center);
     }
 }
