@@ -63,6 +63,7 @@ mod tests {
             1.0,
             DoseType::Mg,
             Utc::now() - Duration::minutes(16),
+            None,
         );
         tracker.toggle_muted(&record_id);
         let mut alarming_records = vec![record_id.clone()];
@@ -108,6 +109,7 @@ mod tests {
             1.0,
             DoseType::Mg,
             Utc::now() - Duration::minutes(100),
+            None,
         );
         let mut alarming_records = vec![record_id];
 

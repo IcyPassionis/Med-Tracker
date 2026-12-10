@@ -63,8 +63,13 @@ mod tests {
     #[test]
     fn one_time_record_created_at_local_now_is_found_by_alarm_scan() {
         let mut tracker = MedicationTracker::new();
-        let record_id =
-            tracker.insert_one_time_record("Local alarm".into(), 1.0, DoseType::Mg, Utc::now());
+        let record_id = tracker.insert_one_time_record(
+            "Local alarm".into(),
+            1.0,
+            DoseType::Mg,
+            Utc::now(),
+            None,
+        );
 
         assert!(check_medication_schedule(&tracker, 15).contains(&record_id));
     }
@@ -77,6 +82,7 @@ mod tests {
             1.0,
             DoseType::Mg,
             Utc::now() - chrono::Duration::minutes(20),
+            None,
         );
 
         assert!(!check_medication_schedule(&tracker, 15).contains(&record_id));
@@ -95,7 +101,7 @@ mod tests {
 
     fn tracker_with_dose(time: DateTime<Utc>) -> (MedicationTracker, String) {
         let mut tracker = MedicationTracker::new();
-        let id = tracker.insert_one_time_record("Late dose".into(), 1.0, DoseType::Mg, time);
+        let id = tracker.insert_one_time_record("Late dose".into(), 1.0, DoseType::Mg, time, None);
         (tracker, id)
     }
 

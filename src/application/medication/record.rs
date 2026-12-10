@@ -8,6 +8,10 @@ pub struct OneTimeData {
     pub name: String,
     pub dose: f32,
     pub dose_type: DoseType,
+    /// Medication whose stock this dose draws from. `None` for free-text
+    /// one-offs and for files written before this field existed.
+    #[serde(default)]
+    pub source_medication_id: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -46,6 +50,7 @@ impl Record {
         dose: f32,
         dose_type: DoseType,
         time: DateTime<chrono::Utc>,
+        source_medication_id: Option<String>,
     ) -> Self {
         Record {
             id: uuid::Uuid::new_v4().to_string(),
@@ -60,6 +65,7 @@ impl Record {
                 name,
                 dose,
                 dose_type,
+                source_medication_id,
             }),
         }
     }
@@ -96,8 +102,13 @@ mod tests {
 
     #[test]
     fn one_time_constructor_has_no_medication_or_schedule_association() {
-        let record =
-            Record::new_one_time("As-needed medicine".into(), 2.5, DoseType::Ml, Utc::now());
+        let record = Record::new_one_time(
+            "As-needed medicine".into(),
+            2.5,
+            DoseType::Ml,
+            Utc::now(),
+            None,
+        );
 
         assert!(record.is_one_time());
         assert!(record.medication_id.is_empty());
@@ -108,6 +119,7 @@ mod tests {
                 name: "As-needed medicine".into(),
                 dose: 2.5,
                 dose_type: DoseType::Ml,
+                source_medication_id: None,
             })
         );
     }

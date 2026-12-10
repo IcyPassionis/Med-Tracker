@@ -134,7 +134,10 @@ impl OneTimeRecordPanel {
                 false
             }
             Message::DoseTypeChange(value) => {
-                self.dose_type = value;
+                // The unit follows the chosen medication; stock maths needs it.
+                if matches!(self.selected_name, NameChoice::New) {
+                    self.dose_type = value;
+                }
                 false
             }
             Message::HourChange(value) => {
@@ -206,8 +209,18 @@ impl OneTimeRecordPanel {
             return false;
         };
         let record_time = local_datetime.with_timezone(&Utc);
-        let record_id =
-            tracker.insert_one_time_record(name.to_owned(), dose, self.dose_type, record_time);
+        // Only a chosen existing medication draws from stock; free text never does.
+        let source_medication_id = match &self.selected_name {
+            NameChoice::Existing { id, .. } => Some(id.clone()),
+            NameChoice::New => None,
+        };
+        let record_id = tracker.insert_one_time_record(
+            name.to_owned(),
+            dose,
+            self.dose_type,
+            record_time,
+            source_medication_id,
+        );
         if taken {
             tracker.mark_as_taken_at(&record_id, record_time);
         }
@@ -300,9 +313,19 @@ impl OneTimeRecordPanel {
         .spacing(8)
         .width(FillPortion(1));
 
+        let dose_type_control: Element<'a, Message> =
+            if matches!(self.selected_name, NameChoice::Existing { .. }) {
+                container(text(self.dose_type.label()).size(text_px(16.0)))
+                    .padding([8, 10])
+                    .width(Fill)
+                    .style(style::time::container::overlay_panel_container)
+                    .into()
+            } else {
+                dose_type_picker(self.dose_type, Message::DoseTypeChange)
+            };
         let dose_type_field = column![
             text(t("onetime.unit_type")).size(text_px(16.0)),
-            dose_type_picker(self.dose_type, Message::DoseTypeChange),
+            dose_type_control,
         ]
         .spacing(8)
         .width(FillPortion(1));

@@ -25,8 +25,9 @@ impl MedicationTracker {
         dose: f32,
         dose_type: DoseType,
         time: DateTime<Utc>,
+        source_medication_id: Option<String>,
     ) -> String {
-        let record = Record::new_one_time(name, dose, dose_type, time);
+        let record = Record::new_one_time(name, dose, dose_type, time, source_medication_id);
         let record_id = record.id.clone();
         self.records.push(record);
         record_id
@@ -41,6 +42,8 @@ impl MedicationTracker {
             return false;
         };
 
+        // A taken dose drew from stock; give it back before the record goes.
+        self.restore_stock(record_id);
         self.records.remove(index);
         true
     }
@@ -77,28 +80,39 @@ impl MedicationTracker {
             Some(idx) => idx,
             None => return,
         };
-        if self.records[record].is_one_time() {
+        // Guard against double deduction (take, take again without un-take).
+        if self.records[record].pills_deducted > 0.0 {
             return;
         }
-        let medication_id = self.records[record].medication_id.clone();
-        let schedule_id = self.records[record].schedule_id.clone();
+        // Dose in the medication's own unit, and the medication it draws from.
+        let (medication_id, dose) = if let Some(data) = &self.records[record].one_time {
+            match &data.source_medication_id {
+                Some(id) => (id.clone(), data.dose),
+                None => return,
+            }
+        } else {
+            let medication_id = self.records[record].medication_id.clone();
+            let schedule_id = self.records[record].schedule_id.clone();
+            let dose = self
+                .medications
+                .iter()
+                .find(|m| m.id == medication_id)
+                .and_then(|m| m.schedules.iter().find(|s| s.id == schedule_id))
+                .map(|s| s.dose);
+            match dose {
+                Some(dose) => (medication_id, dose),
+                None => return,
+            }
+        };
         let medication = match self.medications.iter().position(|m| m.id == medication_id) {
             Some(idx) => idx,
             None => return,
         };
         let pill_dose = self.medications[medication].effective_pill_dose();
-        let schedule = match self.medications[medication]
-            .schedules
-            .iter()
-            .find(|s| s.id == schedule_id)
-        {
-            Some(s) => s,
-            None => return,
-        };
-        if pill_dose <= 0.0 {
+        if pill_dose <= 0.0 || !dose.is_finite() || dose <= 0.0 {
             return;
         }
-        let pills_deducted = schedule.dose / pill_dose;
+        let pills_deducted = dose / pill_dose;
         // Only the pills actually removed from stock may be recorded; otherwise
         // un-taking would restore more than was deducted and create stock.
         let deducted = pills_deducted.min(self.medications[medication].stock.max(0.0));
@@ -112,14 +126,17 @@ impl MedicationTracker {
             Some(idx) => idx,
             None => return,
         };
-        if self.records[record].is_one_time() {
-            return;
-        }
         let pills_deducted = self.records[record].pills_deducted;
         if pills_deducted <= 0.0 {
             return;
         }
-        let medication_id = self.records[record].medication_id.clone();
+        let medication_id = match &self.records[record].one_time {
+            Some(data) => match &data.source_medication_id {
+                Some(id) => id.clone(),
+                None => return,
+            },
+            None => self.records[record].medication_id.clone(),
+        };
         let medication = match self.medications.iter().position(|m| m.id == medication_id) {
             Some(idx) => idx,
             None => return,
@@ -277,8 +294,13 @@ mod tests {
         tracker
             .medications
             .push(Medication::new("Regular".into(), 10.0));
-        let record_id =
-            tracker.insert_one_time_record("Extra dose".into(), 4.0, DoseType::Unit, Utc::now());
+        let record_id = tracker.insert_one_time_record(
+            "Extra dose".into(),
+            4.0,
+            DoseType::Unit,
+            Utc::now(),
+            None,
+        );
 
         tracker.mark_as_taken(&record_id);
         let record = tracker.records.iter().find(|r| r.id == record_id).unwrap();
@@ -301,8 +323,10 @@ mod tests {
     #[test]
     fn deleting_one_time_record_removes_only_that_record() {
         let mut tracker = MedicationTracker::new();
-        let first = tracker.insert_one_time_record("First".into(), 1.0, DoseType::Mg, Utc::now());
-        let second = tracker.insert_one_time_record("Second".into(), 2.0, DoseType::Mg, Utc::now());
+        let first =
+            tracker.insert_one_time_record("First".into(), 1.0, DoseType::Mg, Utc::now(), None);
+        let second =
+            tracker.insert_one_time_record("Second".into(), 2.0, DoseType::Mg, Utc::now(), None);
 
         assert!(tracker.delete_one_time_record(&first));
         assert!(!tracker.records.iter().any(|r| r.id == first));
@@ -345,6 +369,7 @@ mod tests {
             100.0,
             DoseType::Mg,
             Utc::now() + Duration::hours(1),
+            None,
         );
 
         assert_eq!(tracker.days_left(&medication_id), Some(280));
@@ -353,8 +378,10 @@ mod tests {
     #[test]
     fn mute_toggle_targets_one_record_and_actions_clear_it() {
         let mut tracker = MedicationTracker::new();
-        let first = tracker.insert_one_time_record("First".into(), 1.0, DoseType::Mg, Utc::now());
-        let second = tracker.insert_one_time_record("Second".into(), 1.0, DoseType::Mg, Utc::now());
+        let first =
+            tracker.insert_one_time_record("First".into(), 1.0, DoseType::Mg, Utc::now(), None);
+        let second =
+            tracker.insert_one_time_record("Second".into(), 1.0, DoseType::Mg, Utc::now(), None);
 
         tracker.toggle_muted(&first);
 
@@ -410,7 +437,7 @@ mod tests {
         };
         let past_pending = Record::new(medication_id.clone(), "s1".into(), past);
         let other_pending = Record::new(other_id, "s2".into(), future);
-        let one_time = Record::new_one_time("Extra".into(), 1.0, DoseType::Unit, future);
+        let one_time = Record::new_one_time("Extra".into(), 1.0, DoseType::Unit, future, None);
 
         let kept_ids = [
             today_pending.id.clone(),
@@ -534,5 +561,151 @@ mod tests {
         ));
         // 1 piece in the 28-day window -> 10 / (1/28) = 280 days.
         assert_eq!(tracker.days_left(&medication_id), Some(280));
+    }
+
+    fn stock_tracker(
+        stock: f32,
+        dose_type: DoseType,
+        pill_dose: f32,
+    ) -> (MedicationTracker, String) {
+        let mut tracker = MedicationTracker::new();
+        let mut medication = Medication::new("Stocked".into(), stock);
+        medication.dose_type = dose_type;
+        medication.pill_dose = pill_dose;
+        let id = medication.id.clone();
+        tracker.medications.push(medication);
+        (tracker, id)
+    }
+
+    fn one_off(
+        tracker: &mut MedicationTracker,
+        source: Option<&str>,
+        dose: f32,
+        dose_type: DoseType,
+    ) -> String {
+        tracker.insert_one_time_record(
+            "Dose".into(),
+            dose,
+            dose_type,
+            Utc::now(),
+            source.map(str::to_owned),
+        )
+    }
+
+    fn pills_deducted(tracker: &MedicationTracker, id: &str) -> f32 {
+        tracker
+            .records
+            .iter()
+            .find(|r| r.id == id)
+            .unwrap()
+            .pills_deducted
+    }
+
+    #[test]
+    fn one_time_dose_from_medication_deducts_and_restores_one_piece() {
+        let (mut tracker, med) = stock_tracker(20.0, DoseType::Unit, 1.0);
+        let id = one_off(&mut tracker, Some(&med), 1.0, DoseType::Unit);
+        assert!(
+            tracker
+                .records
+                .iter()
+                .find(|r| r.id == id)
+                .unwrap()
+                .medication_id
+                .is_empty()
+        );
+
+        tracker.mark_as_taken(&id);
+        assert_eq!(tracker.medications[0].stock, 19.0);
+        assert_eq!(pills_deducted(&tracker, &id), 1.0);
+
+        tracker.mark_as_taken(&id); // un-take
+        assert_eq!(tracker.medications[0].stock, 20.0);
+        assert_eq!(pills_deducted(&tracker, &id), 0.0);
+    }
+
+    #[test]
+    fn one_time_dose_uses_pill_dose_to_convert_units() {
+        let (mut tracker, med) = stock_tracker(10.0, DoseType::Mg, 500.0);
+        let id = one_off(&mut tracker, Some(&med), 1000.0, DoseType::Mg);
+        tracker.mark_as_taken(&id);
+        assert_eq!(tracker.medications[0].stock, 8.0);
+        assert_eq!(pills_deducted(&tracker, &id), 2.0);
+    }
+
+    #[test]
+    fn one_time_dose_is_capped_at_available_stock_and_restores_only_that() {
+        let (mut tracker, med) = stock_tracker(1.5, DoseType::Unit, 1.0);
+        let id = one_off(&mut tracker, Some(&med), 4.0, DoseType::Unit);
+        tracker.mark_as_taken(&id);
+        assert_eq!(tracker.medications[0].stock, 0.0);
+        assert_eq!(pills_deducted(&tracker, &id), 1.5);
+        tracker.mark_as_taken(&id);
+        assert_eq!(tracker.medications[0].stock, 1.5);
+    }
+
+    #[test]
+    fn free_text_one_time_dose_never_touches_stock() {
+        let (mut tracker, _) = stock_tracker(20.0, DoseType::Unit, 1.0);
+        let id = one_off(&mut tracker, None, 1.0, DoseType::Unit);
+        tracker.mark_as_taken(&id);
+        assert_eq!(tracker.medications[0].stock, 20.0);
+        assert_eq!(pills_deducted(&tracker, &id), 0.0);
+    }
+
+    #[test]
+    fn invalid_pill_dose_or_dose_deducts_nothing() {
+        let (mut tracker, med) = stock_tracker(20.0, DoseType::Mg, 500.0);
+        tracker.medications[0].pill_dose = 0.0;
+        let id = one_off(&mut tracker, Some(&med), 500.0, DoseType::Mg);
+        tracker.mark_as_taken(&id);
+        assert_eq!(tracker.medications[0].stock, 20.0);
+
+        tracker.medications[0].pill_dose = 500.0;
+        let zero = one_off(&mut tracker, Some(&med), 0.0, DoseType::Mg);
+        tracker.mark_as_taken(&zero);
+        assert_eq!(tracker.medications[0].stock, 20.0);
+    }
+
+    #[test]
+    fn repeated_take_paths_cannot_double_deduct() {
+        let (mut tracker, med) = stock_tracker(20.0, DoseType::Unit, 1.0);
+        let id = one_off(&mut tracker, Some(&med), 1.0, DoseType::Unit);
+        tracker.mark_as_taken_at(&id, Utc::now());
+        // Direct second deduction (as if taken twice) is a no-op.
+        tracker.deduct_stock(&id);
+        assert_eq!(tracker.medications[0].stock, 19.0);
+    }
+
+    #[test]
+    fn miss_skip_reschedule_and_delete_keep_stock_consistent() {
+        let (mut tracker, med) = stock_tracker(20.0, DoseType::Unit, 1.0);
+        let id = one_off(&mut tracker, Some(&med), 1.0, DoseType::Unit);
+
+        tracker.mark_as_missed(&id); // never applies to one-time records
+        assert_eq!(tracker.medications[0].stock, 20.0);
+
+        tracker.mark_as_taken(&id);
+        assert_eq!(tracker.medications[0].stock, 19.0);
+        tracker.reschedule_record(&id, Utc::now());
+        assert_eq!(tracker.medications[0].stock, 20.0);
+
+        tracker.mark_as_taken(&id);
+        tracker.mark_as_skipped(&id);
+        assert_eq!(tracker.medications[0].stock, 20.0);
+
+        tracker.mark_as_skipped(&id); // back to pending
+        tracker.mark_as_taken(&id);
+        assert_eq!(tracker.medications[0].stock, 19.0);
+        assert!(tracker.delete_one_time_record(&id));
+        assert_eq!(tracker.medications[0].stock, 20.0);
+    }
+
+    #[test]
+    fn old_one_time_json_without_source_loads_as_free_text() {
+        let json = r#"{"name":"Old","dose":2.0,"dose_type":"Mg"}"#;
+        let data: crate::application::medication::record::OneTimeData =
+            serde_json::from_str(json).unwrap();
+        assert_eq!(data.source_medication_id, None);
     }
 }

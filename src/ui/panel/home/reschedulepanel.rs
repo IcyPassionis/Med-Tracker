@@ -248,7 +248,13 @@ mod tests {
         let ids: Vec<String> = ["A", "B", "C"]
             .iter()
             .map(|name| {
-                tracker.insert_one_time_record((*name).to_string(), 1.0, DoseType::Unit, group_time)
+                tracker.insert_one_time_record(
+                    (*name).to_string(),
+                    1.0,
+                    DoseType::Unit,
+                    group_time,
+                    None,
+                )
             })
             .collect();
 
